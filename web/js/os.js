@@ -966,6 +966,9 @@ async function serverBuyGateway(name) { const res = await eel.buy_gateway(name)(
 async function serverBuyCooling(name) { const res = await eel.buy_cooling(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }
 async function serverBuyPSU(name) { const res = await eel.buy_psu(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }
 async function serverBuyAddon(name) { const res = await eel.buy_addon(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }
+async function serverBuyCpu(name) { const res = await eel.buy_cpu(0, name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshApp('hardware'); refreshRemote(); } }
+async function serverBuyModem(name) { const res = await eel.buy_modem(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshApp('hardware'); refreshRemote(); } }
+async function serverBuyMemory(name) { const res = await eel.buy_memory(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshApp('hardware'); refreshRemote(); } }
 
 eel.expose(update_hud);
 function update_hud(data) {
