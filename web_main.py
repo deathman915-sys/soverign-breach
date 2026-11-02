@@ -421,7 +421,7 @@ def get_passive_traces():
 
 @eel.expose
 def get_manifests():
-    return [{"id": m.id, "origin": m.origin, "destination": m.destination, "cargo": m.cargo, "progress": m.progress} for m in engine.state.world.manifests if m.status == "IN_TRANSIT"]
+    return [{"id": m.id, "origin": m.origin, "destination": m.destination, "cargo": m.cargo, "progress": m.progress} for m in engine.state.world.manifests if getattr(m.status, "name", m.status) == "IN_TRANSIT"]
 
 @eel.expose
 def hijack_shipment(manifest_id: str, squad_id: str = None):

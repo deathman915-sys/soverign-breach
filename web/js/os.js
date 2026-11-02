@@ -929,16 +929,19 @@ async function setRAMOC(val) { try { await eel.set_ram_overclock(parseInt(val))(
 async function defragVFS() { try { const res = await eel.defrag_vfs()(); if (res.success) { showNotification("VFS Optimized", "info"); refreshApp('hardware'); } else showNotification("Defrag Failed", "critical"); } catch(e) {} }
 async function nukeGateway() { if (!confirm("CRITICAL WARNING: This will permanently destroy all data and melt your gateway. Continue?")) return; if (!confirm("ARE YOU ABSOLUTELY SURE?")) return; try { await eel.gateway_nuke()(); } catch(e) {} }
 
-async function loadPMC Squads() { 
+async function loadPMCSquads() { 
     try { 
-        const data = await eel.get_manifests()(); 
         const select = document.getElementById('pmc-squad-select');
         if (!select) return;
-        // Get PMC squads from company data
-        const companyData = await eel.call_app_func('company', 'get_company_data')();
+        // Get PMC squads from company app init
+        const companyData = await eel.open_app('company')();
         const squads = companyData?.squads || [];
-        select.innerHTML = squads.map(s => `<option value="${s.id}">${s.name} (Combat: ${s.combat.toFixed(1)})</option>`).join('');
-    } catch(e) { console.error("loadPMC Squads failed", e); }
+        if (squads.length > 0) {
+            select.innerHTML = squads.map(s => `<option value="${s.id}">${s.name} (Combat: ${s.combat.toFixed(1)})</option>`).join('');
+        } else {
+            select.innerHTML = `<option value="DEFAULT">Alpha Squad (Default - 50.0)</option>`;
+        }
+    } catch(e) { console.error("loadPMCSquads failed", e); }
 }
 
 async function showPMCIntercept(manifestId) {
@@ -946,15 +949,10 @@ async function showPMCIntercept(manifestId) {
     if (!panel) return;
     panel.style.display = 'block';
     panel.dataset.manifestId = manifestId;
-    loadPMC Squads();
-    // Get manifest data for range/wind
-    const manifests = await eel.get_manifests()();
-    const manifest = manifests.find(m => m.id === manifestId);
-    if (manifest) {
-        document.getElementById('pmc-range').textContent = Math.floor(50000 + Math.random() * 50000);
-        document.getElementById('pmc-wind').textContent = (Math.random() * 10).toFixed(1);
-        document.getElementById('pmc-wind-dir').textContent = Math.floor(Math.random() * 360);
-    }
+    loadPMCSquads();
+    document.getElementById('pmc-range').textContent = Math.floor(800 + Math.random() * 1200);
+    document.getElementById('pmc-wind').textContent = (Math.random() * 10).toFixed(1);
+    document.getElementById('pmc-wind-dir').textContent = Math.floor(Math.random() * 360);
 }
 
 async function calculateBallisticSolution() {
@@ -1054,7 +1052,7 @@ function renderLogistics(el, data) {
     </div>`; 
     
     // Load squads for dropdown
-    loadPMC Squads();
+    loadPMCSquads();
 }
 function renderTerminal(el, data) { const prompt = (data && data.prompt) || 'terminal'; el.innerHTML = `<div style="padding:15px; font-family:monospace; height:100%; display:flex; flex-direction:column;"><div id="terminal-output" style="flex:1; overflow-y:auto; color:#aaa;">Welcome to Onlink Terminal.</div><div style="display:flex; margin-top:5px;"><span style="color:var(--green); margin-right:5px;">${prompt}</span><input id="terminal-input" style="flex:1; background:transparent; border:none; color:#fff; outline:none;" onkeydown="if(event.key==='Enter')execTerminalCmd()" autofocus /></div></div>`; }
 
