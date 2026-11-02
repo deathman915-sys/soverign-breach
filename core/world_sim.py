@@ -8,6 +8,7 @@ All reads/writes go through GameState — no lateral core imports.
 """
 from __future__ import annotations
 
+import logging
 import random
 
 from core.game_state import (
@@ -24,6 +25,8 @@ BLACKOUT_DURATION_TICKS = 600 # ~2 minutes of real time
 
 LOG_EXPIRATION_TICKS = 400     # Logs purged after ~80s
 REPAIR_CHANCE = 0.2           # 20% chance to fix a security layer per maintenance tick
+
+log = logging.getLogger(__name__)
 
 
 class WorldSimulator:
@@ -164,75 +167,39 @@ class WorldSimulator:
         return events
 
     # ------------------------------------------------------------------
-    # World Events (Mergers, Breaches)
-    # ------------------------------------------------------------------
-    def _tick_world_events(self, state: GameState) -> list[dict]:
-        """Generate world-altering events independent of the player."""
-        events = []
-
-        # 1. Corporate Merger (0.5% chance per world tick cycle)
-        if random.random() < 0.005:
-            if len(state.world.companies) >= 2:
-                # Pick two companies to merge
-                c1, c2 = random.sample(state.world.companies, 2)
-                # Keep names for logging
-                old_name = c1.name
-                new_name = f"{c1.name}-{c2.name} Group"
-
-                # Update Company State
-                c1.name = new_name
-                # Remove second company
-                state.world.companies = [c for c in state.world.companies if c.name != c2.name]
-
-                # Update all servers belonging to either company
-                affected_count = 0
-                for comp in state.computers.values():
-                    if comp.company_name == old_name or comp.company_name == c2.name:
-                        comp.company_name = new_name
-                        affected_count += 1
-
-                from core.news_engine import add_news
-                news = add_news(state, "corporate_merger", company_a=old_name, company_b=c2.name, new_name=new_name)
-                events.append({
-                    "type": "corporate_merger",
-                    "headline": news.headline if news else f"{old_name} and {c2.name} merge",
-                    "affected_servers": affected_count
-                })
-
-        # 2. Ambient Breaches (NPC driven)
-        if random.random() < 0.02:
-            if state.computers:
-                target_ip = random.choice(list(state.computers.keys()))
-                comp = state.computers[target_ip]
-                if comp.computer_type != 4: # Don't report breaches on the gateway
-                    from core.news_engine import add_news
-                    news = add_news(state, "company_hack", company_name=comp.company_name)
-                    if news:
-                        events.append({"type": "news", "headline": news.headline})
-
-        return events
-
-    # ------------------------------------------------------------------
     # Computer Maintenance (Internal AI)
     # ------------------------------------------------------------------
     def _tick_computers(self, state: GameState) -> None:
         """Computers purge old logs and repair security."""
         now = state.clock.tick_count
+        # Get the currently connected IP (if any) to preserve session-scoped bypasses
+        active_conn_ip = state.connection.target_ip if state.connection.is_active else None
+
         for comp in state.computers.values():
             # 1. Log Purge
             comp.logs = [
                 log_entry for log_entry in comp.logs
                 if not log_entry.is_deleted and (now - getattr(log_entry, "tick_created", 0)) < LOG_EXPIRATION_TICKS
             ]
-            # 2. Security Repair
+            # 2. Security Repair (but NOT bypassed ones on active connection)
             for sec in comp.security_systems:
-                if not sec.is_active or sec.is_bypassed:
+                if not sec.is_active and not sec.is_bypassed:
                     if random.random() < REPAIR_CHANCE:
                         sec.is_active = True
+                        log.info(f"System Recovery: Security re-enabled on {comp.name} ({comp.ip})")
+                # If bypassed on active connection, preserve the bypass (session-scoped)
+                elif sec.is_bypassed and comp.ip == active_conn_ip:
+                    # Keep bypass active for this session
+                    pass
+                elif sec.is_bypassed and comp.ip != active_conn_ip:
+                    # Clear bypass on non-connected servers
+                    if random.random() < REPAIR_CHANCE:
                         sec.is_bypassed = False
+                        sec.is_active = True
+                        log.info(f"System Recovery: Bypass expired on {comp.name} ({comp.ip})")
 
-            # 3. Password Rotation (If breached)
-            if comp.ip in state.player.known_passwords:
+            # 3. Password Rotation (If breached, but not on actively connected server)
+            if comp.ip != active_conn_ip and comp.ip in state.player.known_passwords:
                 # 5% chance to change password per maintenance tick if player knows it
                 if random.random() < 0.05:
                     from core.name_generator import generate_password

@@ -45,17 +45,17 @@ This document tracks what has been ported from the original Uplink C++ source co
 | Uplink Source File | Ported? | SB Equivalent | Status Notes |
 |---|---|---|---|
 | `computer.cpp` | ✅ | `core/game_state.py` (Computer) | Ported — computers with screens, files, logs, security, accounts |
-| `securitysystem.cpp` | ✅ | `core/game_state.py` (SecuritySystem) | Ported — proxy, firewall, monitor types |
+| `securitysystem.cpp` | ✅ | `core/game_state.py` (SecuritySystem) | Ported — proxy, firewall, monitor, **encrypter (type 4)** types; **`is_bypassed` flag for session-scoped bypasses** |
 | `securitymonitor.cpp` | ✅ | `core/security_engine.py` | Ported — monitor triggers active traces |
-| `bankcomputer.cpp` | ⚠️ | `core/finance_engine.py` + `core/bank_forensics.py` | Partially ported — accounts, transfers, loans, stocks work; forensic hash tracing exists but no multi-stage bank heist logic |
+| `bankcomputer.cpp` | ⚠️ | `core/finance_engine.py` + `core/bank_forensics.py` | Partially ported — accounts, transfers, loans, stocks work; **forensic hash tracing + ghost logs implemented**; multi-stage bank heist logic pending |
 | `bankaccount.cpp` | ✅ | `core/game_state.py` (BankAccount) | Ported — transaction logs with SHA-256 hashes |
-| `logbank.cpp` | ⚠️ | `core/game_state.py` (AccessLog) | Partially ported — basic logs exist but missing `internallogs` backup feature for deep forensics |
+| `logbank.cpp` | ✅ | `core/game_state.py` (AccessLog) | **Ported** — `internal_logs` backup feature for deep forensics implemented; Log_Deleter v4+ preserves forensic trail |
 | `databank.cpp` | ❌ | — | Not ported — record storage (academic, criminal, medical, social security) |
 | `recordbank.cpp` | ❌ | — | Not ported — record manipulation for missions |
 | `lancomputer.cpp` | ✅ | `core/lan_engine.py` | Ported — LAN topology and operations |
 | `lanmonitor.cpp` | ⚠️ | — | Not ported — LAN-specific monitoring |
 | `gateway.cpp` | ✅ | `core/game_state.py` (GatewayState) | Ported — player gateway with CPU, RAM, storage |
-| `gatewaydef.cpp` | ✅ | `core/store_engine.py` | Ported — gateway definitions for store |
+| `gatewaydef.cpp` | ✅ | `core/store_engine.py` | Ported — **modular hardware definitions (CPU/Modem/Memory catalogs)** for store |
 
 ---
 
@@ -75,7 +75,7 @@ This document tracks what has been ported from the original Uplink C++ source co
 | `securitybypass.cpp` | ✅ | `core/task_engine.py` | Ported — bypass tools for firewall/proxy/monitor |
 | `tracetracker.cpp` | ✅ | `core/task_engine.py` | Ported — shows active trace progress |
 | `decrypter.cpp` | ✅ | `core/task_engine.py` | Ported |
-| `decypher.cpp` | ❌ | — | Not ported — decypher tool (different from decrypter) |
+| `decypher.cpp` | ✅ | `core/task_engine.py` | **Ported** — bypasses Encrypter (type 4) security systems on banks/government servers |
 | `defrag.cpp` | ✅ | `core/task_engine.py` | Ported — VFS defragmentation |
 | `ipprobe.cpp` | ✅ | `core/task_engine.py` | Ported |
 | `iplookup.cpp` | ✅ | `core/task_engine.py` | Ported |
@@ -190,7 +190,6 @@ This document tracks what has been ported from the original Uplink C++ source co
 
 ### 8.4 Advanced Tools
 - **`voiceanalyser.cpp`** — Voice recording analysis for LAN authentication bypass
-- **`decypher.cpp`** — Cipher decryption tool
 - **`lanforce.cpp`** — Force LAN locks
 - **`gatewaynuke.cpp`** — Destroy target gateway
 - **`revelation.cpp`** / **`revelationtracker.cpp`** — Revelation virus and spread tracking
@@ -198,7 +197,7 @@ This document tracks what has been ported from the original Uplink C++ source co
 ### 8.5 Passive Trace / Forensics (Deep)
 - **`bankrobberyevent.cpp`** — NPC bank heists with forensic investigation
 - **`seizegatewayevent.cpp`** — Gateway seizure by authorities
-- **Current SB state:** `bank_forensics.py` has SHA-256 transaction hashes but no investigation flow, no passive trace from logs
+- **Current SB state:** `bank_forensics.py` has SHA-256 transaction hashes + **ghost logs**; **passive trace traversal implemented** in `_tick_passive_traces()` with multi-hop bounce chain support; **Log_Deleter v4+ preserves `internal_logs`** for forensic recovery; **bank robbery timer clears** when public transfer logs wiped
 
 ### 8.6 Special Screens
 - Academic, Criminal, Medical, Social Security record screens
@@ -235,14 +234,14 @@ This document tracks what has been ported from the original Uplink C++ source co
 |---|---|---|---|---|
 | World Generators | 10 | 6 | 1 | 3 |
 | Event Scheduler | 12 | 4 | 3 | 5 |
-| Computer Systems | 14 | 9 | 2 | 3 |
-| Hacking Tools | 28 | 21 | 0 | 7 |
+| Computer Systems | 14 | **10** | **1** | 3 |
+| Hacking Tools | 28 | **22** | 0 | **6** |
 | Remote Screens | 34 | 24 | 1 | 9 |
 | World Entities | 10 | 10 | 0 | 0 |
 | Core Systems | 8 | 4 | 1 | 3 |
-| **TOTAL** | **116** | **78 (67%)** | **8 (7%)** | **30 (26%)** |
+| **TOTAL** | **116** | **80 (69%)** | **6 (5%)** | **30 (26%)** |
 
-**Test count: 481 passed, 4 skipped** (up from 478 passed after TDD audit fixes)
+**Test count: 562 passed, 8 skipped** (up from 544 passed after Stage 1 & 2 TDD fixes)
 
 ### Codebase Audit (April 2026)
 Comprehensive audit of Phases 11-16 code found and fixed:
@@ -255,12 +254,12 @@ Comprehensive audit of Phases 11-16 code found and fixed:
 - **MEDIUM**: Fixed unused local variables and bad boolean comparisons (`== True` vs `is True`) across multiple test files.
 - **MEDIUM**: Cleaned up the entire project removing all unused imports via `autoflake` to improve maintainability.
 
----
-
-## 11. Priority Recommendations for Next Porting Effort
-
-1. **HIGH — FrameUser Missions**: Generate frame missions that check news articles for arrest completion. LogModifier, Full Arrest Flow, and Bail System are all complete — this is the natural next step.
-2. **HIGH — TraceUser Missions**: Generate trace missions targeting specific persons. Currently defined but never generated (probability table is all zeros).
-3. **LOW — Remaining Tools**: `decypher.cpp`, `lanforce.cpp`, `gatewaynuke.cpp`, `revelation.cpp`
-4. **LOW — Storyline Screens**: Protovision, Faith, Nuclear War screens
-5. **LOW — Plot Engine Completion**: Port full `plotgenerator.cpp` with all three arcs (Revelation, Faith, ARC) and `consequencegenerator.cpp` for mission chaining
+### Stage 1 & 2 Fixes (November 2026)
+- **P0-1**: Encrypter security type (4) deployed on banks/government; Decypher tool bypasses it
+- **P0-2**: Log_Deleter v4+ preserves `internal_logs` for forensic backup
+- **P0-3**: Bank robbery timer clears when public transfer logs wiped (ghost logs + public logs)
+- **P0-4**: Inverted trace speed formula fixed; admin password must match for 1.0x/1.6x modifiers
+- **P1-1**: Modular hardware catalogs (CPU/Modem/Memory) + purchase endpoints + UI tabs
+- **P1-2**: Session-scoped security bypass (persists until disconnect, not cleared by recovery)
+- **P1-3**: Consolidated server self-maintenance (WorldSimulator + security_engine coordinated)
+- **P1-4**: Passive trace multi-hop bounce chain traversal implemented

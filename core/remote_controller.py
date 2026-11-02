@@ -186,7 +186,8 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_hardware_sales_html(gateways: list[dict], cooling: list[dict], psu: list[dict], addons: list[dict]) -> str:
+    def build_hardware_sales_html(gateways: list[dict], cooling: list[dict], psu: list[dict], addons: list[dict],
+                                  cpus: list[dict] = None, modems: list[dict] = None, memory: list[dict] = None) -> str:
         sections = []
 
         if gateways:
@@ -202,6 +203,48 @@ class ScreenHTMLBuilder:
                 for g in gateways
             )
             sections.append(f'<div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:10px; letter-spacing:1px;">GATEWAYS</div>{items}')
+
+        if cpus:
+            items = "".join(
+                f'<div style="border:1px solid #222; padding:10px; margin-bottom:6px; background:rgba(0,170,255,0.05); '
+                f'display:flex; justify-content:space-between; align-items:center;">'
+                f'<div style="color:#fff; font-size:11px;">{escape(c["name"])} ({c.get("speed", "?")} GHz)</div>'
+                f'<div style="display:flex; gap:12px; align-items:center;">'
+                f'<span style="color:var(--green); font-size:11px;">{c["price"]}c</span>'
+                f'<button class="menu-btn" style="font-size:9px; padding:5px 12px;" '
+                f'onclick="serverBuyCpu(\'{escape(c["name"])}\')">BUY</button>'
+                f'</div></div>'
+                for c in cpus
+            )
+            sections.append(f'<div style="color:var(--yellow); font-size:10px; font-weight:bold; margin:15px 0 10px; letter-spacing:1px;">CPU CORES</div>{items}')
+
+        if modems:
+            items = "".join(
+                f'<div style="border:1px solid #222; padding:10px; margin-bottom:6px; background:rgba(0,170,255,0.05); '
+                f'display:flex; justify-content:space-between; align-items:center;">'
+                f'<div style="color:#fff; font-size:11px;">{escape(m["name"])} ({m.get("speed", "?")} Gq/s)</div>'
+                f'<div style="display:flex; gap:12px; align-items:center;">'
+                f'<span style="color:var(--green); font-size:11px;">{m["price"]}c</span>'
+                f'<button class="menu-btn" style="font-size:9px; padding:5px 12px;" '
+                f'onclick="serverBuyModem(\'{escape(m["name"])}\')">BUY</button>'
+                f'</div></div>'
+                for m in modems
+            )
+            sections.append(f'<div style="color:var(--yellow); font-size:10px; font-weight:bold; margin:15px 0 10px; letter-spacing:1px;">MODEMS</div>{items}')
+
+        if memory:
+            items = "".join(
+                f'<div style="border:1px solid #222; padding:10px; margin-bottom:6px; background:rgba(0,170,255,0.05); '
+                f'display:flex; justify-content:space-between; align-items:center;">'
+                f'<div style="color:#fff; font-size:11px;">{escape(m["name"])} ({m.get("amount", "?")} Gq)</div>'
+                f'<div style="display:flex; gap:12px; align-items:center;">'
+                f'<span style="color:var(--green); font-size:11px;">{m["price"]}c</span>'
+                f'<button class="menu-btn" style="font-size:9px; padding:5px 12px;" '
+                f'onclick="serverBuyMemory(\'{escape(m["name"])}\')">BUY</button>'
+                f'</div></div>'
+                for m in memory
+            )
+            sections.append(f'<div style="color:var(--yellow); font-size:10px; font-weight:bold; margin:15px 0 10px; letter-spacing:1px;">MEMORY</div>{items}')
 
         if cooling:
             items = "".join(
@@ -711,12 +754,17 @@ class RemoteController:
         return {"type": "sw_sales", "title": "Software Upgrades", "items": items, "html": html}
 
     def _render_hw_sales_screen(self) -> dict:
-        from core.store_engine import get_addon_catalog, get_cooling_catalog, get_hardware_catalog, get_psu_catalog
+        from core.store_engine import (get_addon_catalog, get_cooling_catalog,
+                                        get_cpu_catalog, get_hardware_catalog,
+                                        get_memory_catalog, get_modem_catalog, get_psu_catalog)
         gateways = get_hardware_catalog()
         cooling = get_cooling_catalog()
         psu = get_psu_catalog()
         addons = get_addon_catalog()
-        html = ScreenHTMLBuilder.build_hardware_sales_html(gateways, cooling, psu, addons)
+        cpus = get_cpu_catalog()
+        modems = get_modem_catalog()
+        memory = get_memory_catalog()
+        html = ScreenHTMLBuilder.build_hardware_sales_html(gateways, cooling, psu, addons, cpus, modems, memory)
         return {
             "type": "hw_sales",
             "title": "Hardware Upgrades",
@@ -724,6 +772,9 @@ class RemoteController:
             "cooling": cooling,
             "psu": psu,
             "addons": addons,
+            "cpus": cpus,
+            "modems": modems,
+            "memory": memory,
             "html": html,
         }
 

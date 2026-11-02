@@ -512,7 +512,7 @@ def _complete_log_deleter(state: GameState, task: RunningTask, td: dict) -> None
     log_index = td.get("log_index")
 
     # NOTE: We ONLY modify computer.logs (public).
-    # computer.internal_logs remains as forensic backup.
+    # computer.internal_logs remains as forensic backup (NEVER modified by Log_Deleter).
 
     if version == 1:
         # Delete oldest visible log
@@ -534,13 +534,11 @@ def _complete_log_deleter(state: GameState, task: RunningTask, td: dict) -> None
             if log_entry.is_visible and not log_entry.is_deleted:
                 log_entry.is_deleted = True
     elif version >= 4:
-        # Purge all public logs
+        # Purge all public logs (hide and mark deleted)
         for log_entry in computer.logs:
             log_entry.is_deleted = True
             log_entry.is_visible = False
-        # v4+ ALSO purges internal logs (forensic trail)
-        for log_entry in computer.internal_logs:
-            log_entry.is_deleted = True
+        # v4+ does NOT purge internal_logs - they remain as forensic backup
 
 
 def _complete_log_undeleter(state: GameState, task: RunningTask, td: dict) -> None:

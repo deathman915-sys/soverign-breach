@@ -59,9 +59,12 @@ def test_ghost_logs_created(state):
     finance_engine.transfer_funds(state, 1, 3, 1000)
 
     victim_bank = state.computers.get("victim.bank")
-    # Should have 1 public log and 1 internal log (ghost log)
-    assert len(victim_bank.internal_logs) == 1
-    assert "Ghost Log" in victim_bank.internal_logs[0].subject
+    # Should have 2 internal logs: 1 public transfer log + 1 ghost log
+    assert len(victim_bank.internal_logs) == 2
+    # One should be the ghost log
+    ghost_logs = [log for log in victim_bank.internal_logs if "Ghost Log" in log.subject]
+    assert len(ghost_logs) == 1
+    assert "Ghost Log" in ghost_logs[0].subject
 
 def test_blending_hot_and_clean_funds(state):
     """Verify that mixing hot and clean funds averages the hot_ratio."""

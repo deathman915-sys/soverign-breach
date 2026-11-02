@@ -77,6 +77,7 @@ def connect(
             from_name="External Connection",
             subject="Connection Established",
             log_type=1,
+            tick_created=state.clock.tick_count,
         )
     )
 
@@ -95,6 +96,7 @@ def connect(
                     from_name="Routing Connection",
                     subject="Connection Bounced",
                     log_type=1,
+                    tick_created=state.clock.tick_count,
                 )
             )
 
@@ -177,6 +179,7 @@ def attempt_password(state: GameState, username: str, password: str) -> dict:
                     from_name="External Connection",
                     subject="authentication accepted",
                     log_type=1,
+                    tick_created=state.clock.tick_count,
                 )
             )
             return {"success": True, "message": "Access granted"}
@@ -191,13 +194,14 @@ def attempt_password(state: GameState, username: str, password: str) -> dict:
                 prev_hop = state.player.localhost_ip
                 if conn.nodes and len(conn.nodes) > 1:
                     prev_hop = conn.nodes[-2].ip
-                computer.logs.append(
+                computer.add_log(
                     AccessLog(
                         log_time=str(state.clock.tick_count),
                         from_ip=prev_hop,
                         from_name="External Connection",
                         subject="authentication accepted",
                         log_type=1,
+                        tick_created=state.clock.tick_count,
                     )
                 )
                 return {

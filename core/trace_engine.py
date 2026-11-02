@@ -19,9 +19,9 @@ def calculate_trace_speed(state: GameState, target_ip: str) -> float:
     Calculate the effective trace speed for a target based on access level.
     In Uplink:
     - No account: 0.1x (very slow trace, gives player time)
-    - Known password: 0.7x
-    - Admin access: 1.0x (normal)
-    - Bank admin: 1.6x (banks trace fast)
+    - Known password (user): 0.7x
+    - Admin access (correct admin password): 1.0x (normal)
+    - Bank admin (correct admin password on bank): 1.6x (banks trace fast)
     """
     target = state.computers.get(target_ip)
     if not target:
@@ -31,17 +31,26 @@ def calculate_trace_speed(state: GameState, target_ip: str) -> float:
 
     # Check access level
     has_known_password = target_ip in state.player.known_passwords
+    known_password = state.player.known_passwords.get(target_ip, "")
     has_admin = False
     is_bank = False
+    is_admin_access = False
 
     if target.accounts:
+        admin_password = target.accounts.get("admin", "")
         has_admin = "admin" in target.accounts
         # Check if this is a bank (has bank accounts)
         is_bank = any(a.bank_ip == target_ip for a in state.bank_accounts)
+        
+        # Admin access requires knowing the ACTUAL admin password
+        if has_admin and has_known_password:
+            is_admin_access = (known_password == admin_password)
+        else:
+            is_admin_access = False
 
-    if is_bank and has_admin:
+    if is_bank and is_admin_access:
         return base_speed * 1.6
-    elif has_admin and has_known_password:
+    elif is_admin_access:
         return base_speed * 1.0
     elif has_known_password:
         return base_speed * 0.7
@@ -59,15 +68,21 @@ def tick_traces(state: GameState, speed: float) -> list[dict]:
     if not conn.nodes:
         return []
 
-    # Find the current node being traced
     total_nodes = len(conn.nodes)
     trace_per_node = 1.0 / max(1, total_nodes)
 
     # Look up the target computer for trace speed
-    effective_speed = calculate_trace_speed(state, conn.target_ip)
+    target = state.computers.get(conn.target_ip)
+    if not target or target.trace_speed <= 0:
+        return []
 
-    # Advance
-    increment = speed / (effective_speed * total_nodes)
+    effective_speed = calculate_trace_speed(state, conn.target_ip)
+    # effective_speed = target.trace_speed * modifier (where modifier is 0.1, 0.7, 1.0, 1.6)
+    # Trace should complete in (target.trace_speed / modifier) seconds
+    # modifier = effective_speed / target.trace_speed
+    # Increment per tick = modifier / (target.trace_speed * total_nodes)
+    modifier = effective_speed / target.trace_speed if target.trace_speed > 0 else 1.0
+    increment = speed * modifier / (target.trace_speed * total_nodes)
     conn.trace_progress = min(1.0, conn.trace_progress + increment)
 
     # Mark traced nodes

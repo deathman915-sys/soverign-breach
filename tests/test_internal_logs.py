@@ -37,13 +37,13 @@ def test_log_deleter_does_not_affect_internal_logs():
     assert all(not log_entry.is_deleted for log_entry in target.internal_logs), "Internal logs should REMAIN untouched by v3"
     assert len(target.internal_logs) == 1, "Internal log count should be preserved"
 
-def test_log_deleter_v4_purges_internal_logs():
+def test_log_deleter_v4_preserves_internal_logs():
     state = GameState()
     target = Computer(ip="1.1.1.1", name="Target")
     target.add_log(AccessLog(subject="Connection", from_ip="127.0.0.1"))
     state.computers["1.1.1.1"] = target
 
-    # Start Log_Deleter v4 (Purge)
+    # Start Log_Deleter v4 (Purge All Public)
     start_task(state, "Log_Deleter", 4, "1.1.1.1", {})
     task = state.tasks[0]
     task.ticks_remaining = 1.0
@@ -51,4 +51,7 @@ def test_log_deleter_v4_purges_internal_logs():
     tick_task(state, task, 1.0)
 
     assert all(log_entry.is_deleted for log_entry in target.logs), "Public logs should be deleted"
-    assert all(log_entry.is_deleted for log_entry in target.internal_logs), "Internal logs should be PURGED by v4"
+    assert all(log_entry.is_visible is False for log_entry in target.logs), "Public logs should be hidden"
+    # v4+ should NOT purge internal_logs - they remain as forensic backup
+    assert all(not log_entry.is_deleted for log_entry in target.internal_logs), "Internal logs should be PRESERVED by v4+"
+    assert len(target.internal_logs) == 1, "Internal log count should be preserved"

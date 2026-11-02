@@ -221,13 +221,6 @@ SOFTWARE_CATALOG = [
     },
     {
         "name": "Decrypter",
-        "version": 1,
-        "size": 2,
-        "type": SoftwareType.CRACKERS,
-        "price": 2500,
-    },
-    {
-        "name": "Decrypter",
         "version": 2,
         "size": 2,
         "type": SoftwareType.CRACKERS,
@@ -275,20 +268,12 @@ SOFTWARE_CATALOG = [
         "type": SoftwareType.BYPASSERS,
         "price": 16000,
     },
-
     {
         "name": "Firewall Disable",
         "version": 1,
         "size": 2,
         "type": SoftwareType.BYPASSERS,
         "price": 3500,
-    },
-    {
-        "name": "Firewall Bypass",
-        "version": 1,
-        "size": 2,
-        "type": SoftwareType.BYPASSERS,
-        "price": 5500,
     },
     {
         "name": "Monitor Bypass",
@@ -482,6 +467,36 @@ def get_cooling_catalog() -> list[dict]:
 
 def get_psu_catalog() -> list[dict]:
     return PSU_CATALOG
+
+
+def get_cpu_catalog() -> list[dict]:
+    """Get modular CPU upgrades from HARDWARE_UPGRADES."""
+    from core.constants import HARDWARE_UPGRADES
+    return [
+        {"name": h[0], "price": h[2], "speed": h[4]}
+        for h in HARDWARE_UPGRADES
+        if h[1] == 1  # CPU type
+    ]
+
+
+def get_modem_catalog() -> list[dict]:
+    """Get modular Modem upgrades from HARDWARE_UPGRADES."""
+    from core.constants import HARDWARE_UPGRADES
+    return [
+        {"name": h[0], "price": h[2], "speed": h[4]}
+        for h in HARDWARE_UPGRADES
+        if h[1] == 2  # Modem type
+    ]
+
+
+def get_memory_catalog() -> list[dict]:
+    """Get modular Memory upgrades from HARDWARE_UPGRADES."""
+    from core.constants import HARDWARE_UPGRADES
+    return [
+        {"name": h[0], "price": h[2], "amount": h[4]}
+        for h in HARDWARE_UPGRADES
+        if h[1] == 4  # Memory type
+    ]
 
 
 # ======================================================================

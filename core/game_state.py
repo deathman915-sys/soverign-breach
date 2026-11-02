@@ -194,6 +194,9 @@ class Computer:
     def add_log(self, entry: AccessLog):
         """Adds a log to both public and internal backup lists."""
         import copy
+        # Ensure tick_created is set for log expiration/maintenance
+        if entry.tick_created == 0:
+            entry.tick_created = entry.log_time if isinstance(entry.log_time, int) else 0
         self.logs.append(entry)
         # Internal backup is a separate copy that remains untouched by deleters
         self.internal_logs.append(copy.deepcopy(entry))

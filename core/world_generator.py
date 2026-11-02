@@ -21,6 +21,7 @@ from core.game_state import (
     NodeType,
     Person,
     Record,
+    SecuritySystem,
 )
 from core.name_generator import generate_company_name, generate_ip, generate_name
 
@@ -98,7 +99,7 @@ def generate_world(state: GameState):
 def _add_core_servers(state: GameState, rng: random.Random):
     """Generates the canonical core servers using a data-driven configuration."""
 
-    def add_server(ip, name, c_type, t_speed, h_diff, x, y, is_listed=True, admin_pass="rose", is_public=False, special_screens=None, special_files=None):
+    def add_server(ip, name, c_type, t_speed, h_diff, x, y, is_listed=True, admin_pass="rose", is_public=False, special_screens=None, special_files=None, security_systems=None):
         comp = Computer(ip=ip, name=name, company_name=name, computer_type=c_type, trace_speed=t_speed, hack_difficulty=h_diff, x=x, y=y, listed=is_listed)
         if not is_public:
             comp.accounts["admin"] = admin_pass
@@ -118,19 +119,39 @@ def _add_core_servers(state: GameState, rng: random.Random):
             for f in special_files:
                 comp.files.append(DataFile(filename=f["name"], size=f["size"], file_type=f.get("type", 1)))
 
+        # Security Systems
+        if security_systems:
+            for sec in security_systems:
+                comp.security_systems.append(sec)
+
         state.computers[ip] = comp
         return comp
+
+    # High-security systems for banks and government
+    high_security = [
+        SecuritySystem(security_type=C.SEC_TYPE_PROXY, level=3, is_active=True),
+        SecuritySystem(security_type=C.SEC_TYPE_FIREWALL, level=3, is_active=True),
+        SecuritySystem(security_type=C.SEC_TYPE_MONITOR, level=2, is_active=True),
+        SecuritySystem(security_type=C.SEC_TYPE_ENCRYPTER, level=4, is_active=True),
+    ]
+
+    # Medium security for internal services
+    medium_security = [
+        SecuritySystem(security_type=C.SEC_TYPE_PROXY, level=2, is_active=True),
+        SecuritySystem(security_type=C.SEC_TYPE_FIREWALL, level=2, is_active=True),
+        SecuritySystem(security_type=C.SEC_TYPE_MONITOR, level=1, is_active=True),
+    ]
 
     # Configuration for Core Servers
     SERVER_CONFIGS = [
         {"ip": C.IP_UPLINKPUBLICACCESSSERVER, "name": "Uplink Public Access Server", "c_type": NodeType.PUBLIC_SERVER, "t_speed": C.TRACESPEED_UPLINK_PUBLICACCESSSERVER, "h_diff": 1, "x": -100, "y": 30, "is_public": True},
-        {"ip": C.IP_INTERNIC, "name": "InterNIC", "c_type": NodeType.INTERNIC, "t_speed": C.TRACESPEED_INTERNIC, "h_diff": 1, "x": -74, "y": 40, "admin_pass": "password", "special_screens": [C.SCREEN_LINKSSCREEN, C.SCREEN_COMPANYINFO]},
-        {"ip": C.IP_ACADEMICDATABASE, "name": "International Academic Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_INTERNATIONALACADEMICDATABASE, "h_diff": 3, "x": 20, "y": 50, "admin_pass": "scholars", "special_screens": [C.SCREEN_ACADEMICSCREEN], "special_files": [{"name": "research_data.dat", "size": 2}]},
-        {"ip": C.IP_GLOBALCRIMINALDATABASE, "name": "Global Criminal Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_GLOBALCRIMINALDATABASE, "h_diff": 4, "x": 15, "y": 45, "admin_pass": "justice", "special_screens": [C.SCREEN_CRIMINALSCREEN]},
-        {"ip": C.IP_SOCIALSECURITYDATABASE, "name": "International Social Security Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_INTERNATIONALSOCIALSECURITYDATABASE, "h_diff": 3, "x": -10, "y": 20, "admin_pass": "welfare", "special_screens": [C.SCREEN_SOCIALSECURITYSCREEN]},
-        {"ip": C.IP_CENTRALMEDICALDATABASE, "name": "Central Medical Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_CENTRALMEDICALDATABASE, "h_diff": 3, "x": 5, "y": 25, "admin_pass": "health", "special_screens": [C.SCREEN_CENTRALMEDICALSCREEN]},
-        {"ip": C.IP_STOCKMARKETSYSTEM, "name": "Stock Market", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_STOCKMARKET, "h_diff": 5, "x": -80, "y": 42, "admin_pass": "bullbear"},
-        {"ip": C.IP_UPLINKINTERNALSERVICES, "name": "Uplink Internal Services Machine", "c_type": NodeType.INTERNAL_SRV, "t_speed": C.TRACESPEED_UPLINK_INTERNALSERVICESMACHINE, "h_diff": 5, "x": -105, "y": 35, "admin_pass": "uplink", "special_screens": [C.SCREEN_BBSSCREEN, C.SCREEN_SWSALESSCREEN, C.SCREEN_HWSALESSCREEN, C.SCREEN_RANKINGSCREEN, C.SCREEN_NEWSSCREEN, C.SCREEN_COMPANYINFO]},
+        {"ip": C.IP_INTERNIC, "name": "InterNIC", "c_type": NodeType.INTERNIC, "t_speed": C.TRACESPEED_INTERNIC, "h_diff": 1, "x": -74, "y": 40, "admin_pass": "password", "special_screens": [C.SCREEN_LINKSSCREEN, C.SCREEN_COMPANYINFO], "security_systems": medium_security},
+        {"ip": C.IP_ACADEMICDATABASE, "name": "International Academic Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_INTERNATIONALACADEMICDATABASE, "h_diff": 3, "x": 20, "y": 50, "admin_pass": "scholars", "special_screens": [C.SCREEN_ACADEMICSCREEN], "special_files": [{"name": "research_data.dat", "size": 2}], "security_systems": high_security},
+        {"ip": C.IP_GLOBALCRIMINALDATABASE, "name": "Global Criminal Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_GLOBALCRIMINALDATABASE, "h_diff": 4, "x": 15, "y": 45, "admin_pass": "justice", "special_screens": [C.SCREEN_CRIMINALSCREEN], "security_systems": high_security},
+        {"ip": C.IP_SOCIALSECURITYDATABASE, "name": "International Social Security Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_INTERNATIONALSOCIALSECURITYDATABASE, "h_diff": 3, "x": -10, "y": 20, "admin_pass": "welfare", "special_screens": [C.SCREEN_SOCIALSECURITYSCREEN], "security_systems": high_security},
+        {"ip": C.IP_CENTRALMEDICALDATABASE, "name": "Central Medical Database", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_CENTRALMEDICALDATABASE, "h_diff": 3, "x": 5, "y": 25, "admin_pass": "health", "special_screens": [C.SCREEN_CENTRALMEDICALSCREEN], "security_systems": high_security},
+        {"ip": C.IP_STOCKMARKETSYSTEM, "name": "Stock Market", "c_type": NodeType.GOVERNMENT, "t_speed": C.TRACESPEED_STOCKMARKET, "h_diff": 5, "x": -80, "y": 42, "admin_pass": "bullbear", "security_systems": high_security},
+        {"ip": C.IP_UPLINKINTERNALSERVICES, "name": "Uplink Internal Services Machine", "c_type": NodeType.INTERNAL_SRV, "t_speed": C.TRACESPEED_UPLINK_INTERNALSERVICESMACHINE, "h_diff": 5, "x": -105, "y": 35, "admin_pass": "uplink", "special_screens": [C.SCREEN_BBSSCREEN, C.SCREEN_SWSALESSCREEN, C.SCREEN_HWSALESSCREEN, C.SCREEN_RANKINGSCREEN, C.SCREEN_NEWSSCREEN, C.SCREEN_COMPANYINFO], "security_systems": medium_security},
     ]
 
     for cfg in SERVER_CONFIGS:
@@ -313,6 +334,32 @@ def _generate_corporate_network(state: GameState, rng: random.Random):
         internal.files.append(
             DataFile(filename="corporate_secrets.dat", size=5, file_type=1)
         )
+
+        # Add security systems based on company type
+        if comp_type == CompanyType.FINANCIAL:
+            # Banks get high security including Encrypter
+            internal.security_systems.extend([
+                SecuritySystem(security_type=C.SEC_TYPE_PROXY, level=3, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_FIREWALL, level=3, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_MONITOR, level=2, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_ENCRYPTER, level=4, is_active=True),
+            ])
+        elif comp_type in (CompanyType.GOVERNMENT, CompanyType.MEDICAL, CompanyType.ACADEMIC):
+            # Government/medical/academic get high security
+            internal.security_systems.extend([
+                SecuritySystem(security_type=C.SEC_TYPE_PROXY, level=2, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_FIREWALL, level=2, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_MONITOR, level=1, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_ENCRYPTER, level=3, is_active=True),
+            ])
+        else:
+            # Standard corporate security
+            internal.security_systems.extend([
+                SecuritySystem(security_type=C.SEC_TYPE_PROXY, level=1, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_FIREWALL, level=1, is_active=True),
+                SecuritySystem(security_type=C.SEC_TYPE_MONITOR, level=1, is_active=True),
+            ])
+
         state.computers[internal.ip] = internal
         pub.links.append(internal.ip)
 

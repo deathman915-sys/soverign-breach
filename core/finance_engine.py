@@ -115,7 +115,21 @@ def transfer_funds(
         from_acct.account_number, to_acct.account_number, amount, state.clock.tick_count
     )
 
-    # Create non-deletable ghost logs at both banks
+    # Create PUBLIC transfer logs at both banks (can be deleted by player)
+    from core.game_state import AccessLog
+    for bank_ip in (from_acct.bank_ip, to_acct.bank_ip):
+        bank = state.computers.get(bank_ip)
+        if bank:
+            entry = AccessLog(
+                log_time=f"Tick {state.clock.tick_count}",
+                from_ip=from_acct.bank_ip if bank_ip == from_acct.bank_ip else to_acct.bank_ip,
+                from_name="SYSTEM",
+                subject=f"Transfer: {from_acct.account_number} -> {to_acct.account_number} | {amount}c",
+                tick_created=state.clock.tick_count,
+            )
+            bank.add_log(entry)
+
+    # Create non-deletable ghost logs at both banks (forensic backup)
     create_ghost_log(state, from_acct.bank_ip, tx_hash, from_acct.account_number, to_acct.account_number, amount)
     create_ghost_log(state, to_acct.bank_ip, tx_hash, from_acct.account_number, to_acct.account_number, amount)
 

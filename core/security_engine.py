@@ -63,6 +63,9 @@ def recover_compromised_systems(state: GameState):
     SEC_RECOVERY_TIME = 300   # ~5 mins at 1Hz
     PW_RECOVERY_TIME = 10000  # ~2.7 hours at 1Hz
 
+    # Get the currently connected IP (if any) to preserve session-scoped bypasses
+    active_conn_ip = state.connection.target_ip if state.connection.is_active else None
+
     for ip, hacked_tick in state.compromised_ips.items():
         comp = state.computers.get(ip)
         if not comp:
@@ -71,22 +74,38 @@ def recover_compromised_systems(state: GameState):
 
         ticks_elapsed = current_tick - hacked_tick
 
-        # 1. Re-enable security systems
+        # 1. Re-enable security systems (but NOT bypassed ones on active connection)
         if ticks_elapsed >= SEC_RECOVERY_TIME:
             for sec in comp.security_systems:
-                if not sec.is_active:
+                if not sec.is_active and not sec.is_bypassed:
                     sec.is_active = True
                     log.info(f"System Recovery: Security re-enabled on {comp.name} ({ip})")
+                # If bypassed on active connection, preserve the bypass (session-scoped)
+                elif sec.is_bypassed and ip == active_conn_ip:
+                    # Keep bypass active for this session
+                    pass
+                elif sec.is_bypassed and ip != active_conn_ip:
+                    # Clear bypass on non-connected servers
+                    sec.is_bypassed = False
+                    sec.is_active = True
+                    log.info(f"System Recovery: Bypass expired on {comp.name} ({ip})")
 
-        # 2. Rotate Admin Passwords
+        # 2. Rotate Admin Passwords (but not on actively connected server)
         if ticks_elapsed >= PW_RECOVERY_TIME:
-            if "admin" in comp.accounts:
+            if ip != active_conn_ip and "admin" in comp.accounts:
                 new_pw = _generate_random_password()
                 comp.accounts["admin"] = new_pw
                 log.info(f"System Recovery: Admin password rotated on {comp.name} ({ip})")
 
-            # Remove from tracking once password is changed
-            recovered_ips.append(ip)
+                # Also update password screen if present
+                for scr in comp.screens:
+                    if scr.screen_type == C.SCREEN_PASSWORDSCREEN:
+                        scr.data1 = new_pw
+                        break
+
+            # Remove from tracking once password is changed (or session ends)
+            if ip != active_conn_ip:
+                recovered_ips.append(ip)
 
     for ip in recovered_ips:
         if ip in state.compromised_ips:
