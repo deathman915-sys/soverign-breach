@@ -178,7 +178,7 @@ This document tracks what has been ported from the original Uplink C++ source co
 - **`plotgenerator.cpp`** — Three-act story arcs (Revelation, Faith, ARC) with scene progression
 - **`consequencegenerator.cpp`** — Mission chaining, cause-and-effect story logic
 - **`runplotsceneevent.cpp`** — Plot scene execution
-- **Current SB state:** `core/plot_engine.py` has Revelation Act 1 trigger only; no progression, no Faith/ARC arcs
+- **Current SB state:** **Fully ported** — `core/plot_engine.py` implements Revelation Acts 1-3, Faith Acts 1-2, ARC Intro; `Revelation` / `Faith` tools implemented; plot milestones trigger emails/news
 
 ### 8.2 Record Systems
 - **`databank.cpp`** / **`recordbank.cpp`** — Academic, criminal, medical, social security record storage and manipulation
@@ -189,15 +189,15 @@ This document tracks what has been ported from the original Uplink C++ source co
 - **Current SB state:** Not implemented
 
 ### 8.4 Advanced Tools
-- **`voiceanalyser.cpp`** — Voice recording analysis for LAN authentication bypass
-- **`lanforce.cpp`** — Force LAN locks
-- **`gatewaynuke.cpp`** — Destroy target gateway
-- **`revelation.cpp`** / **`revelationtracker.cpp`** — Revelation virus and spread tracking
+- **`voiceanalyser.cpp`** — **Ported** — `Voice_Analyser` extracts voice prints for LAN authentication bypass; `state.player.recorded_voices` stores prints per company/IP
+- **`lanforce.cpp`** — **Ported** — `LAN_Force` (v1-v3) forces LAN Lock nodes to terminal; triggers monitor trace if active
+- **`gatewaynuke.cpp`** — **Ported** — `nuke_gateway()` with UI trigger in Hardware app; requires Self Destruct addon
+- **`revelation.cpp`** / **`revelationtracker.cpp`** — **Ported** — `Revelation` tool infects targets (disables security, purges files); `Faith` tool cleanses infections; `REVELATION_INFECTED` set tracks spread; plot progression tied to infections
 
 ### 8.5 Passive Trace / Forensics (Deep)
 - **`bankrobberyevent.cpp`** — NPC bank heists with forensic investigation
 - **`seizegatewayevent.cpp`** — Gateway seizure by authorities
-- **Current SB state:** `bank_forensics.py` has SHA-256 transaction hashes + **ghost logs**; **passive trace traversal implemented** in `_tick_passive_traces()` with multi-hop bounce chain support; **Log_Deleter v4+ preserves `internal_logs`** for forensic recovery; **bank robbery timer clears** when public transfer logs wiped
+- **Current SB state:** `bank_forensics.py` has SHA-256 transaction hashes + **ghost logs** (`is_ghost` flag); **passive trace traversal implemented** in `_tick_passive_traces()` with multi-hop bounce chain support; **Log_Deleter v4+ preserves `internal_logs`** for forensic recovery; **bank robbery timer clears** when public transfer logs wiped; **ghost logs revealed** by `Decypher` / `Log_UnDeleter`; **ghost logs displayed** in logs screen with `[FORENSIC GHOST]` badge
 
 ### 8.6 Special Screens
 - Academic, Criminal, Medical, Social Security record screens
@@ -235,13 +235,13 @@ This document tracks what has been ported from the original Uplink C++ source co
 | World Generators | 10 | 6 | 1 | 3 |
 | Event Scheduler | 12 | 4 | 3 | 5 |
 | Computer Systems | 14 | **10** | **1** | 3 |
-| Hacking Tools | 28 | **22** | 0 | **6** |
-| Remote Screens | 34 | 24 | 1 | 9 |
+| Hacking Tools | 28 | **24** | 0 | **4** |
+| Remote Screens | 34 | **25** | 1 | 8 |
 | World Entities | 10 | 10 | 0 | 0 |
-| Core Systems | 8 | 4 | 1 | 3 |
-| **TOTAL** | **116** | **80 (69%)** | **6 (5%)** | **30 (26%)** |
+| Core Systems | 8 | **5** | 1 | 2 |
+| **TOTAL** | **116** | **84 (72%)** | **7 (6%)** | **25 (22%)** |
 
-**Test count: 562 passed, 8 skipped** (up from 544 passed after Stage 1 & 2 TDD fixes)
+**Test count: 591 passed, 8 skipped** (up from 562 passed after Stage 3 & 4 TDD fixes)
 
 ### Codebase Audit (April 2026)
 Comprehensive audit of Phases 11-16 code found and fixed:
@@ -263,3 +263,12 @@ Comprehensive audit of Phases 11-16 code found and fixed:
 - **P1-2**: Session-scoped security bypass (persists until disconnect, not cleared by recovery)
 - **P1-3**: Consolidated server self-maintenance (WorldSimulator + security_engine coordinated)
 - **P1-4**: Passive trace multi-hop bounce chain traversal implemented
+
+### Stage 3 & 4 Fixes (November 2026)
+- **P1-5**: Forensic ghost-log exposure — `Decypher`/`Log_UnDeleter` reveal `is_ghost` logs; `[FORENSIC GHOST]` badge in logs screen
+- **P2-4**: Gateway Nuke UI trigger — `GATEWAY NUKE` button in Hardware app; double-confirmation; requires Self Destruct addon
+- **P2-5**: Plot Engine multi-act progression — Revelation Acts 1-3, Faith Acts 1-2, ARC Intro; `Revelation`/`Faith` tools (100k credits); `REVELATION_INFECTED` tracking
+- **P2-6**: HUD Telemetry — Suspicion level, Neuromancer alignment, Bank Robbery countdown, Passive Traces count in top HUD
+- **P2-2**: LAN_Force tool (v1-v3) — Forces LAN Lock nodes to terminal; triggers monitor trace if active
+- **P2-3**: Voice_Analyser — Extracts voice prints per company/IP for LAN auth bypass
+- **P2-6**: Kinetic Ballistics + Logistics UI — `KineticEngine` (gravity drop, wind drift, MOA); `PMCEngine.kinetic`; Logistics app with PMC intercept panel, ballistic calculator, squad selection, range/wind input, MOA elevation/windage, execute intercept

@@ -461,6 +461,12 @@ def spoof_lan_node(target_ip: str, node_id: int):
     from core.lan_engine import spoof_node
     return spoof_node(engine.state, target_ip, node_id)
 
+@eel.expose
+def calculate_ballistic_solution(range_m: float, wind_ms: float, wind_dir_deg: float):
+    # Use the engine's existing PMCEngine instance to maintain state consistency
+    elev, windage = engine.pmc.calculate_ballistic_solution(range_m, wind_ms, wind_dir_deg)
+    return {"elev_moa": elev, "windage_moa": windage}
+
 # =========================================================================
 # Mission & Store Actions (Server Screens)
 # =========================================================================
@@ -584,6 +590,42 @@ def on_tick(tick_count):
         day, month, year = state.clock.game_date
         months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
+        # Suspicion level
+        from core.log_suspicion import SUSPICION_NAMES
+        max_suspicion = 0
+        for comp in state.computers.values():
+            for log_entry in comp.logs:
+                if not log_entry.is_deleted:
+                    max_suspicion = max(max_suspicion, log_entry.suspicion_level)
+
+        # Bank robbery timer
+        from core.bank_robbery import get_active_robbery
+        robbery = get_active_robbery(state)
+
+        # Passive traces
+        passive_count = len([pt for pt in state.passive_traces if pt.is_active])
+
+        # Neuromancer alignment
+        neuromancer_rating = state.player.neuromancer_rating
+        if neuromancer_rating > 100:
+            neuromancer_str = f"NR:{neuromancer_rating} Revolutionary"
+        elif neuromancer_rating > 32:
+            neuromancer_str = f"NR:{neuromancer_rating} Activist"
+        elif neuromancer_rating > 0:
+            neuromancer_str = f"NR:{neuromancer_rating} Aggressive"
+        elif neuromancer_rating == 0:
+            neuromancer_str = f"NR:{neuromancer_rating} Neutral"
+        elif neuromancer_rating > -16:
+            neuromancer_str = f"NR:{neuromancer_rating} Untrustworthy"
+        elif neuromancer_rating > -32:
+            neuromancer_str = f"NR:{neuromancer_rating} Notorious"
+        elif neuromancer_rating > -128:
+            neuromancer_str = f"NR:{neuromancer_rating} Indiscriminate"
+        elif neuromancer_rating > -512:
+            neuromancer_str = f"NR:{neuromancer_rating} Sociopathic"
+        else:
+            neuromancer_str = f"NR:{neuromancer_rating} Morally bankrupt"
+
         data = {
             "clock": {
                 "full_str": f"{hours:02d}:{minutes:02d}:{seconds:02d}, {day} {months[month-1]} {year}",
@@ -593,12 +635,26 @@ def on_tick(tick_count):
                 "balance_str": f"{state.player.balance:,}",
                 "handle": state.player.handle,
                 "localhost_ip": state.player.localhost_ip,
-                "neuromancer_str": f"NR:{state.player.neuromancer_rating} Neutral",
+                "neuromancer_str": neuromancer_str,
                 "credit_score": state.player.credit_score
             },
             "trace": {
                 "active": state.connection.trace_active,
                 "progress": state.connection.trace_progress
+            },
+            "suspicion": {
+                "level": max_suspicion,
+                "name": SUSPICION_NAMES.get(max_suspicion, "None")
+            },
+            "robbery": {
+                "active": robbery is not None,
+                "ticks_left": robbery["ticks_remaining"] if robbery else 0,
+                "bank_ip": robbery["bank_ip"] if robbery else "",
+                "amount": robbery["amount"] if robbery else 0
+            },
+            "passive_traces": {
+                "count": passive_count,
+                "active": passive_count > 0
             },
             "_hot_ratio": state._hot_ratio # Sync global suspect funds
         }

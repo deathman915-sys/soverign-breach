@@ -210,6 +210,39 @@ def _start_lan_tool(
     return ticks_remaining, td
 
 
+def _start_revelation(
+    state: GameState, tool_name: str, tool_version: int, target_ip: str, td: dict, cpu_mod: float
+) -> tuple[float, dict]:
+    """Revelation virus - infects target computer, shuts down security/files."""
+    computer = _resolve_computer(state, target_ip)
+    if computer is None:
+        raise ValueError(f"No computer found at IP {target_ip}")
+    ticks_remaining = 100 * cpu_mod
+    return ticks_remaining, {"target_ip": target_ip}
+
+
+def _start_faith(
+    state: GameState, tool_name: str, tool_version: int, target_ip: str, td: dict, cpu_mod: float
+) -> tuple[float, dict]:
+    """Faith virus - purges Revelation infection from target computer."""
+    computer = _resolve_computer(state, target_ip)
+    if computer is None:
+        raise ValueError(f"No computer found at IP {target_ip}")
+    ticks_remaining = 100 * cpu_mod
+    return ticks_remaining, {"target_ip": target_ip}
+
+
+def _start_voice_analyser(
+    state: GameState, tool_name: str, tool_version: int, target_ip: str, td: dict, cpu_mod: float
+) -> tuple[float, dict]:
+    """Voice Analyser - extracts voice print from target for LAN authentication bypass."""
+    computer = _resolve_computer(state, target_ip)
+    if computer is None:
+        raise ValueError(f"No computer found at IP {target_ip}")
+    ticks_remaining = C.TICKSREQUIRED_DECRYPT * cpu_mod  # Use decrypt time as base
+    return ticks_remaining, {"target_ip": target_ip}
+
+
 def _start_defrag(
     state: GameState, tool_name: str, tool_version: int, target_ip: str, td: dict, cpu_mod: float
 ) -> tuple[float, dict]:
@@ -269,7 +302,7 @@ def start_task(
         "Log_Modifier": _start_generic_tool,
         "IP_Probe": _start_generic_tool,
         "IP_Lookup": _start_generic_tool,
-        "Voice_Analyser": _start_generic_tool,
+        "Voice_Analyser": _start_voice_analyser,
         "Decypher": _start_generic_tool,
         "LAN_Scan": _start_lan_tool,
         "LAN_Probe": _start_lan_tool,
@@ -280,6 +313,8 @@ def start_task(
         "HUD_IRC-Client": _start_hud_tool,
         "HUD_MapShowTrace": _start_hud_tool,
         "HUD_LANView": _start_hud_tool,
+        "Revelation": _start_revelation,
+        "Faith": _start_faith,
     }
 
     handler = registry.get(tool_name)
@@ -358,6 +393,10 @@ def tick_task(state: GameState, task: RunningTask, speed: float) -> dict:
             _complete_security_bypass(state, task, security_type=C.SEC_TYPE_PROXY)
         elif task.tool_name == "Decypher":
             _complete_security_bypass(state, task, security_type=C.SEC_TYPE_ENCRYPTER)
+            # Decypher also reveals forensic ghost logs
+            computer = state.computers.get(task.target_ip)
+            if computer:
+                _reveal_ghost_logs(computer)
         elif task.tool_name == "Firewall_Disable":
             _complete_security_disable(state, task, security_type=C.SEC_TYPE_FIREWALL)
         elif task.tool_name == "Proxy_Disable":
@@ -368,6 +407,14 @@ def tick_task(state: GameState, task: RunningTask, speed: float) -> dict:
             _complete_log_undeleter(state, task, td)
         elif task.tool_name == "Log_Modifier":
             _complete_log_modifier(state, task, td)
+        elif task.tool_name == "Revelation":
+            _complete_revelation(state, task, td)
+        elif task.tool_name == "Faith":
+            _complete_faith(state, task, td)
+        elif task.tool_name == "Voice_Analyser":
+            _complete_voice_analyser(state, task, td)
+        elif task.tool_name == "LAN_Force":
+            _complete_lan_force(state, task, td)
 
         task.is_active = False
         task.progress = 1.0
@@ -555,6 +602,89 @@ def _complete_log_undeleter(state: GameState, task: RunningTask, td: dict) -> No
     ):
         # Restore the log by setting is_deleted back to False
         computer.logs[log_index].is_deleted = False
+        # Also reveal ghost logs on this computer
+        _reveal_ghost_logs(computer)
+
+
+def _reveal_ghost_logs(computer):
+    """Reveal forensic ghost logs when Decypher or Log_UnDeleter completes."""
+    revealed_count = 0
+    for log_entry in computer.internal_logs:
+        if getattr(log_entry, "is_ghost", False):
+            log_entry.is_visible = True
+            revealed_count += 1
+    for log_entry in computer.logs:
+        if getattr(log_entry, "is_ghost", False):
+            log_entry.is_visible = True
+            revealed_count += 1
+    if revealed_count > 0:
+        log.info(f"Forensic analysis revealed {revealed_count} ghost log(s) on {computer.name} ({computer.ip})")
+
+
+def _complete_revelation(state: GameState, task: RunningTask, td: dict) -> None:
+    """Complete Revelation virus - infect target computer, shut down security/files."""
+    from core.plot_engine import reveal_revelation_on_ip
+    target_ip = td.get("target_ip", task.target_ip)
+    computer = state.computers.get(target_ip)
+    if computer is None:
+        return
+    # Infect with Revelation
+    reveal_revelation_on_ip(state, target_ip)
+    # Shut down all security systems
+    for sec in computer.security_systems:
+        sec.is_active = False
+        sec.is_bypassed = True
+    # Delete all files
+    computer.files.clear()
+    log.info(f"Revelation virus deployed on {computer.name} ({target_ip}) - security disabled, files purged")
+
+
+def _complete_faith(state: GameState, task: RunningTask, td: dict) -> None:
+    """Complete Faith virus - purge Revelation infection from target computer."""
+    from core.plot_engine import cleanse_revelation_from_ip
+    target_ip = td.get("target_ip", task.target_ip)
+    computer = state.computers.get(target_ip)
+    if computer is None:
+        return
+    # Cleanse Revelation
+    cleanse_revelation_from_ip(state, target_ip)
+    # Restore security systems
+    for sec in computer.security_systems:
+        sec.is_active = True
+        sec.is_bypassed = False
+    log.info(f"Faith virus deployed on {computer.name} ({target_ip}) - Revelation purged, security restored")
+
+
+def _complete_voice_analyser(state: GameState, task: RunningTask, td: dict) -> None:
+    """Complete Voice_Analyser - extract voice print for LAN authentication bypass."""
+    target_ip = td.get("target_ip", task.target_ip)
+    computer = state.computers.get(target_ip)
+    if computer is None:
+        return
+    # Record voice print for this company/IP
+    if not hasattr(state.player, "recorded_voices"):
+        state.player.recorded_voices = {}
+    voice_key = computer.company_name or target_ip
+    state.player.recorded_voices[voice_key] = True
+    log.info(f"Voice Analyser extracted voice print for {voice_key} ({target_ip})")
+
+
+def _complete_lan_force(state: GameState, task: RunningTask, td: dict) -> None:
+    """Complete LAN_Force - forces open a LAN Lock node immediately."""
+    from core.lan_engine import force_lan_lock
+    target_ip = td.get("target_ip", task.target_ip)
+    node_id = td.get("node_id", td.get("target_id"))
+    if node_id is None:
+        return
+    try:
+        node_id = int(node_id)
+    except (ValueError, TypeError):
+        return
+    result = force_lan_lock(state, target_ip, node_id)
+    if result.get("success"):
+        log.info(f"LAN_Force forced lock on node {node_id} at {target_ip}")
+    else:
+        log.warning(f"LAN_Force failed on node {node_id} at {target_ip}: {result.get('error')}")
 
 
 def _complete_security_disable(

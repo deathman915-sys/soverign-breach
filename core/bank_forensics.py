@@ -34,7 +34,8 @@ def create_ghost_log(state: GameState, bank_ip: str, tx_hash: str, from_acc: str
         subject=f"Ghost Log: TX {tx_hash[:8]} | {from_acc} -> {to_acc} | {amount}c",
         tick_created=state.clock.tick_count,
         is_visible=False, # Hidden from standard views
-        suspicion_level=1
+        suspicion_level=1,
+        is_ghost=True  # Mark as forensic ghost log
     )
     # Use add_log to ensure it hits internal_logs
     bank.add_log(entry)

@@ -361,6 +361,43 @@ SOFTWARE_CATALOG = [
         "type": SoftwareType.NONE,
         "version": 1,
     },
+    # Plot storyline tools
+    {
+        "name": "Revelation",
+        "version": 1,
+        "size": 10,
+        "type": SoftwareType.OTHER,
+        "price": 100000,
+    },
+    {
+        "name": "Faith",
+        "version": 1,
+        "size": 10,
+        "type": SoftwareType.OTHER,
+        "price": 100000,
+    },
+    # LAN tools
+    {
+        "name": "LAN_Force",
+        "version": 1,
+        "size": 2,
+        "type": SoftwareType.LAN_TOOL,
+        "price": 15000,
+    },
+    {
+        "name": "LAN_Force",
+        "version": 2,
+        "size": 3,
+        "type": SoftwareType.LAN_TOOL,
+        "price": 20000,
+    },
+    {
+        "name": "LAN_Force",
+        "version": 3,
+        "size": 4,
+        "type": SoftwareType.LAN_TOOL,
+        "price": 25000,
+    },
     # Application executables (free, unlock apps)
     {
         "name": "Map",

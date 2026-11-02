@@ -49,29 +49,31 @@ The following issues identified in previous audits have been successfully addres
 
 ---
 
-## ⚠️ REMAINING PROTOCOL DIVERGENCES (Post Stage 1-2)
+## ⚠️ REMAINING PROTOCOL DIVERGENCES (Post Stage 1-4)
 
-### 2. LAN Voice Auth & Advanced Crypto
+### 2. Advanced Crypto (Elliptic Curve)
 - **Severity: MEDIUM**
-- **Issue:** Voice Analyser tool exists but LAN voice authentication bypass not implemented. Advanced crypto (Elliptic Curve) not present.
-- **Uplink Spec:** Voice recording analysis required for high-level LAN locks.
+- **Issue:** Advanced crypto (Elliptic Curve) not present.
+- **Uplink Spec:** Required for high-level encryption.
 
-### 3. Plot Engine Completion
-- **Severity: MEDIUM**
-- **Issue:** Only Revelation Act 1 trigger implemented. Faith and ARC storylines are stubs.
-- **Uplink Spec:** Three-act story arcs (Revelation, Faith, ARC) with scene progression.
-
-### 4. Record Systems
+### 3. Record Systems
 - **Severity: MEDIUM**
 - **Issue:** Record data structures exist but `recordgenerator.cpp` not ported. No procedural academic/criminal/medical/social records.
 - **Uplink Spec:** Record banks for mission objectives.
+
+### 4. Mission Chaining
+- **Severity: MEDIUM**
+- **Issue:** `consequencegenerator.cpp` not ported for cause-and-effect story logic.
+
+### 5. Endgame Screens
+- **Severity: MEDIUM**
+- **Issue:** Protovision, Faith, Nuclear War screens not implemented.
 
 ---
 
 ## 🛠️ RECOMMENDED ROADMAP (Next Phases)
 
-1. **LAN Voice Auth & Crypto:** Implement `Voice_Analyser` completion + LAN voice auth bypass.
-2. **Plot Engine Completion:** Port full `plotgenerator.cpp` with all three arcs.
-3. **Record Systems:** Port `recordgenerator.cpp` and `numbergenerator.cpp` for procedural identities.
-4. **Mission Chaining:** Implement `consequencegenerator.cpp` for cause-and-effect story logic.
-5. **Endgame Screens:** Protovision, Faith, Nuclear War screens.
+1. **Advanced Crypto:** Implement Elliptic Curve encryption for high-security servers.
+2. **Record Systems:** Port `recordgenerator.cpp` and `numbergenerator.cpp` for procedural identities.
+3. **Mission Chaining:** Implement `consequencegenerator.cpp` for cause-and-effect story logic.
+4. **Endgame Screens:** Protovision, Faith, Nuclear War screens.

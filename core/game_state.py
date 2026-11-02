@@ -132,6 +132,7 @@ class AccessLog:
     is_deleted: bool = False
     suspicion_level: int = 0
     tick_created: int = 0
+    is_ghost: bool = False  # Forensic ghost log (hidden unless revealed by Decypher/Log_UnDeleter)
 
     suspicion_level: int = 0  # 0=none, 1=low, 2=medium, 3=high/under investigation
     _suspicious_ticks: float = 0.0  # internal tracking for escalation

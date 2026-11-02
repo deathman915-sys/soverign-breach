@@ -557,6 +557,8 @@ SOFTWARE_UPGRADES = [
     ("Trace_Tracker", 3, 2500, 3, 4, "TRACE TRACKER V4.0"),
     ("Voice_Analyser", 10, 5000, 4, 1, "VOICE ANALYSER V1.0"),
     ("Voice_Analyser", 10, 10000, 5, 2, "VOICE ANALYSER V2.0"),
+    ("Revelation", 10, 100000, 10, 1, "REVELATION V1.0"),
+    ("Faith", 10, 100000, 10, 1, "FAITH V1.0"),
 ]
 
 # ============================================================

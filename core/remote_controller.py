@@ -86,6 +86,7 @@ class ScreenHTMLBuilder:
             f'font-family:monospace; font-size:9px; border-bottom:1px solid #111; padding:6px 0;">'
             f'<span style="color:var(--red);">{escape(log_entry["subject"])}'
             f'{"" if not log_entry.get("modified") else " <span style=\\\"color:var(--orange); font-size:8px;\\\">[MODIFIED]</span>"}'
+            f'{"" if not log_entry.get("ghost") else " <span style=\\\"color:var(--orange); font-size:8px;\\\">[FORENSIC GHOST]</span>"}'
             f'</span>'
             f'<span style="color:var(--cyan); cursor:pointer;" '
             f'onclick="interactWithIP(\'{escape(log_entry["from"])}\')">{escape(log_entry["from"])}</span>'
@@ -718,12 +719,14 @@ class RemoteController:
         logs = []
         for i, log_entry in enumerate(comp.logs):
             is_mod = comp.log_modified(i)
+            is_ghost = getattr(log_entry, "is_ghost", False)
             logs.append({
                 "index": i,
                 "subject": log_entry.subject,
                 "from": log_entry.from_ip,
                 "time": log_entry.log_time,
                 "modified": is_mod,
+                "ghost": is_ghost,
             })
         html = ScreenHTMLBuilder.build_logs_html(logs)
         return {

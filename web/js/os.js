@@ -225,6 +225,41 @@ function updateHUD() {
         el('neuromancer-display').textContent = text;
     }
 
+    // Suspicion HUD
+    if (el('suspicion-display')) {
+        const susp = gameState.suspicion || {level: 0, name: 'None'};
+        const colors = ['var(--green)', 'var(--yellow)', 'var(--orange)', 'var(--red)'];
+        const color = colors[Math.min(susp.level, 3)] || 'var(--green)';
+        el('suspicion-display').textContent = `SUSP: ${susp.name}`;
+        el('suspicion-display').style.color = color;
+    }
+
+    // Bank Robbery Timer HUD
+    if (el('robbery-display')) {
+        const rob = gameState.robbery || {active: false};
+        if (rob.active) {
+            const mins = Math.floor(rob.ticks_left / 60);
+            const secs = rob.ticks_left % 60;
+            el('robbery-display').textContent = `ROBBERY: ${mins}:${secs.toString().padStart(2,'0')} | ${rob.bank_ip} | ${rob.amount.toLocaleString()}c`;
+            el('robbery-display').style.color = "var(--red)";
+            el('robbery-display').style.display = "inline";
+        } else {
+            el('robbery-display').style.display = "none";
+        }
+    }
+
+    // Passive Traces HUD
+    if (el('forensics-display')) {
+        const pt = gameState.passive_traces || {count: 0, active: false};
+        if (pt.active) {
+            el('forensics-display').textContent = `FORENSICS: ${pt.count} ACTIVE TRACE${pt.count > 1 ? 'S' : ''}`;
+            el('forensics-display').style.color = "var(--orange)";
+            el('forensics-display').style.display = "inline";
+        } else {
+            el('forensics-display').style.display = "none";
+        }
+    }
+
     if (el('connection-status')) el('connection-status').textContent = `LOCAL: ${gameState.player.localhost_ip || '127.0.0.1'}`;
 }
 
@@ -894,10 +929,133 @@ async function setRAMOC(val) { try { await eel.set_ram_overclock(parseInt(val))(
 async function defragVFS() { try { const res = await eel.defrag_vfs()(); if (res.success) { showNotification("VFS Optimized", "info"); refreshApp('hardware'); } else showNotification("Defrag Failed", "critical"); } catch(e) {} }
 async function nukeGateway() { if (!confirm("CRITICAL WARNING: This will permanently destroy all data and melt your gateway. Continue?")) return; if (!confirm("ARE YOU ABSOLUTELY SURE?")) return; try { await eel.gateway_nuke()(); } catch(e) {} }
 
+async function loadPMC Squads() { 
+    try { 
+        const data = await eel.get_manifests()(); 
+        const select = document.getElementById('pmc-squad-select');
+        if (!select) return;
+        // Get PMC squads from company data
+        const companyData = await eel.call_app_func('company', 'get_company_data')();
+        const squads = companyData?.squads || [];
+        select.innerHTML = squads.map(s => `<option value="${s.id}">${s.name} (Combat: ${s.combat.toFixed(1)})</option>`).join('');
+    } catch(e) { console.error("loadPMC Squads failed", e); }
+}
+
+async function showPMCIntercept(manifestId) {
+    const panel = document.getElementById('pmc-intercept-panel');
+    if (!panel) return;
+    panel.style.display = 'block';
+    panel.dataset.manifestId = manifestId;
+    loadPMC Squads();
+    // Get manifest data for range/wind
+    const manifests = await eel.get_manifests()();
+    const manifest = manifests.find(m => m.id === manifestId);
+    if (manifest) {
+        document.getElementById('pmc-range').textContent = Math.floor(50000 + Math.random() * 50000);
+        document.getElementById('pmc-wind').textContent = (Math.random() * 10).toFixed(1);
+        document.getElementById('pmc-wind-dir').textContent = Math.floor(Math.random() * 360);
+    }
+}
+
+async function calculateBallisticSolution() {
+    const range = parseInt(document.getElementById('pmc-range').textContent) || 1000;
+    const wind = parseFloat(document.getElementById('pmc-wind').textContent) || 5;
+    const windDir = parseInt(document.getElementById('pmc-wind-dir').textContent) || 90;
+    try {
+        const result = await eel.calculate_ballistic_solution(range, wind, windDir)();
+        document.getElementById('pmc-elev').textContent = result.elev_moa?.toFixed(1) || '--';
+        document.getElementById('pmc-windage').textContent = result.windage_moa?.toFixed(1) || '--';
+        document.getElementById('pmc-result').innerHTML = 
+            `<div style="color:var(--cyan);">CALCULATED SOLUTION</div>
+             <div>Elevation: ${result.elev_moa?.toFixed(1) || '--'} MOA</div>
+             <div>Windage: ${result.windage_moa?.toFixed(1) || '--'} MOA</div>
+             <div style="color:var(--yellow); margin-top:5px;">Ready to engage</div>`;
+    } catch(e) { 
+        console.error(e);
+        document.getElementById('pmc-result').innerHTML = '<div style="color:var(--red);">Calculation failed</div>';
+    }
+}
+
+async function executePMCIntercept() {
+    const panel = document.getElementById('pmc-intercept-panel');
+    const manifestId = panel?.dataset?.manifestId;
+    const squadId = document.getElementById('pmc-squad-select')?.value;
+    if (!manifestId || !squadId) {
+        showNotification("Select squad and manifest", "warning");
+        return;
+    }
+    try {
+        const result = await eel.hijack_shipment(manifestId, squadId)();
+        document.getElementById('pmc-result').innerHTML = result.success 
+            ? `<div style="color:var(--green);">TARGET NEUTRALIZED - ${manifestId} hijacked successfully!</div>`
+            : `<div style="color:var(--red);">MISS: ${result.error || 'Intercept failed'}</div>`;
+        if (result.success) {
+            refreshApp('logistics');
+        }
+    } catch(e) {
+        document.getElementById('pmc-result').innerHTML = '<div style="color:var(--red);">Intercept failed</div>';
+    }
+}
+
 
 function renderRankings(el, data) { const r = data.rankings || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--cyan); font-weight:bold; margin-bottom:15px;">AGENT RANKINGS</div>${r.map((a, i) => `<div style="display:flex; justify-content:space-between; padding:6px; border-bottom:1px solid #111; ${a.is_player?'background:rgba(0,170,255,0.1);':''}"> <span style="color:${a.is_player?'var(--cyan)':'#888'}">${i+1}. ${a.name}</span><span style="color:var(--green);">${a.rating}</span></div>`).join('')}</div>`; }
 function renderMessages(el, data) { const m = data.messages || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;">${m.map(msg => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; cursor:pointer;"><div style="display:flex; justify-content:space-between; font-weight:bold;"><span>${msg.from}</span><span style="color:var(--text-dim);">Tick ${msg.created_at_tick}</span></div><div style="color:var(--yellow);">${msg.subject}</div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center;">Inbox empty</div>'}</div>`; }
-function renderLogistics(el, data) { const m = data.manifests || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--yellow); font-weight:bold; margin-bottom:10px;">GLOBAL SHIPMENTS</div>${m.map(x => `<div style="border:1px solid #222; padding:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; background:rgba(0,10,20,0.3);"><div><div style="color:#fff; font-weight:bold;">${x.cargo}</div><div style="color:var(--text-dim); font-size:9px;">${x.origin} -> ${x.destination}</div><div style="color:var(--cyan); font-size:8px; margin-top:4px;">Carrier: ${x.carrier} | Sec: ${x.security.toFixed(1)}</div></div><div style="text-align:right;"><div style="color:var(--orange); font-weight:bold;">${(x.progress*100).toFixed(1)}%</div><div style="color:var(--text-dim); font-size:8px;">${x.vehicle_type}</div>${x.vehicle_ip ? `<button class="menu-btn" style="font-size:7px; padding:1px 4px; margin-top:4px;" onclick="interactWithIP('${x.vehicle_ip}')">HACK VEHICLE</button>` : ''}</div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center; padding-top:20px;">No shipments currently tracked.</div>'}</div>`; }
+function renderLogistics(el, data) { 
+    const m = data.manifests || []; 
+    el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto; display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid #222; padding-bottom:8px;">
+            <div style="color:var(--yellow); font-weight:bold; font-size:14px;">LOGISTICS CONTROL & TACTICAL PMC</div>
+            <div style="display:flex; gap:8px;">
+                <button class="menu-btn" style="font-size:9px;" onclick="refreshApp('logistics')">REFRESH</button>
+            </div>
+        </div>
+        
+        <div style="flex:1; overflow-y:auto; margin-bottom:15px;">
+            <div style="color:var(--cyan); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">GLOBAL SHIPMENTS</div>
+            ${m.map(x => `<div style="border:1px solid #222; padding:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; background:rgba(0,10,20,0.3);">
+                <div>
+                    <div style="color:#fff; font-weight:bold;">${x.cargo}</div>
+                    <div style="color:var(--text-dim); font-size:9px;">${x.origin} -> ${x.destination}</div>
+                    <div style="color:var(--cyan); font-size:8px; margin-top:4px;">Carrier: ${x.carrier} | Sec: ${x.security.toFixed(1)}</div>
+                </div>
+                <div style="text-align:right;">
+                    <div style="color:var(--orange); font-weight:bold;">${(x.progress*100).toFixed(1)}%</div>
+                    <div style="color:var(--text-dim); font-size:8px;">${x.vehicle_type}</div>
+                    ${x.vehicle_ip ? `<button class="menu-btn" style="font-size:7px; padding:1px 4px; margin-top:4px;" onclick="interactWithIP('${x.vehicle_ip}')">HACK VEHICLE</button>` : ''}
+                    <button class="menu-btn" style="font-size:7px; padding:1px 4px; margin-top:4px; background:#222;" onclick="showPMCIntercept('${x.id}')">PMC INTERCEPT</button>
+                </div>
+            </div>`).join('') || '<div style="color:var(--text-dim); text-align:center; padding-top:20px;">No shipments currently tracked.</div>'}
+        </div>
+        
+        <div id="pmc-intercept-panel" style="display:none; border:1px solid #333; padding:15px; background:rgba(20,0,0,0.3); margin-top:10px;">
+            <div style="color:var(--red); font-weight:bold; margin-bottom:10px;">TACTICAL PMC INTERCEPTION</div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:15px; margin-bottom:15px;">
+                <div>
+                    <div style="color:var(--cyan); font-size:9px; margin-bottom:5px;">SQUAD SELECTION</div>
+                    <select id="pmc-squad-select" style="width:100%; background:#000; border:1px solid #333; color:#fff; padding:5px; font-family:inherit; font-size:10px;"></select>
+                </div>
+                <div>
+                    <div style="color:var(--cyan); font-size:9px; margin-bottom:5px;">BALLISTIC SOLUTION</div>
+                    <div style="font-size:9px; color:var(--text-dim);">
+                        <div>Range: <span id="pmc-range">--</span> m</div>
+                        <div>Wind: <span id="pmc-wind">--</span> m/s @ <span id="pmc-wind-dir">--</span>°</div>
+                        <div>Elevation: <span id="pmc-elev">--</span> MOA</div>
+                        <div>Windage: <span id="pmc-windage">--</span> MOA</div>
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-bottom:10px;">
+                <button class="menu-btn" style="flex:1;" onclick="calculateBallisticSolution()">CALCULATE SOLUTION</button>
+                <button class="menu-btn" style="flex:1; background:#300; border-color:#600;" onclick="executePMCIntercept()">EXECUTE INTERCEPT</button>
+            </div>
+            <div style="color:var(--yellow); font-size:9px; font-weight:bold; margin-top:10px;">RESULT</div>
+            <div id="pmc-result" style="min-height:60px; color:var(--text-dim); font-family:monospace; font-size:9px; background:#000; padding:10px; border:1px solid #222;">Awaiting ballistic calculation...</div>
+        </div>
+    </div>`; 
+    
+    // Load squads for dropdown
+    loadPMC Squads();
+}
 function renderTerminal(el, data) { const prompt = (data && data.prompt) || 'terminal'; el.innerHTML = `<div style="padding:15px; font-family:monospace; height:100%; display:flex; flex-direction:column;"><div id="terminal-output" style="flex:1; overflow-y:auto; color:#aaa;">Welcome to Onlink Terminal.</div><div style="display:flex; margin-top:5px;"><span style="color:var(--green); margin-right:5px;">${prompt}</span><input id="terminal-input" style="flex:1; background:transparent; border:none; color:#fff; outline:none;" onkeydown="if(event.key==='Enter')execTerminalCmd()" autofocus /></div></div>`; }
 
 function renderCompany(el, data) {
