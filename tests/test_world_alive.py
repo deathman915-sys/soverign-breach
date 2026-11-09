@@ -33,14 +33,18 @@ def test_computer_self_repairs_security(state, simulator):
     sec = comp.security_systems[0]
     assert sec.is_active is False
 
-    # Tick world significantly (maintenance check every 50 ticks)
-    # With 20% repair chance, 10 maintenance ticks (~500 world ticks) should be enough
-    for _ in range(1000):
+    # Tick world significantly (maintenance check every 50 ticks).
+    # Each maintenance tick has a 20% repair chance, so a fixed 1000-tick window
+    # fails ~1.2% of the time (0.8**20). Loop until repaired instead: 400
+    # maintenance ticks makes a genuine regression (0.8**400) impossible to miss.
+    for _ in range(20000):
         state.clock.tick_count += 1
         simulator.tick(state)
+        if sec.is_active:
+            break
 
     # Security should be back online
-    assert sec.is_active is True
+    assert sec.is_active is True, "security never self-repaired in 400 maintenance ticks"
 
 def test_computer_purges_old_logs(state, simulator):
     """Verify that computers delete logs older than the expiration threshold."""

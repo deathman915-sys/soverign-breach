@@ -26,6 +26,7 @@ from core.news_engine import get_recent_news, tick_news
 from core.npc_engine import get_rankings, tick_npcs
 from core.store_engine import buy_software
 from core.world_generator import generate_world
+from mission_helpers import require_available_mission_of_type, require_mission_of_type
 
 
 @pytest.fixture
@@ -43,11 +44,7 @@ class TestMissionFlow:
         assert result["success"] is True
 
     def test_generate_accept_complete(self, game_world):
-        missions = generate_missions(game_world, 5)
-        steal = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal:
-            pytest.skip("No steal file mission")
-        m = steal[0]
+        m = require_mission_of_type(game_world, MISSION_STEALFILE)
         accept_mission(game_world, m.id)
         game_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))
         result = complete_mission(game_world, m.id)
@@ -55,14 +52,7 @@ class TestMissionFlow:
         assert result["payment"] > 0
 
     def test_mission_pays_player(self, game_world):
-        missions = [
-            m
-            for m in game_world.missions
-            if not m.is_accepted and m.mission_type == MISSION_STEALFILE
-        ]
-        if not missions:
-            pytest.skip("No steal file mission available")
-        m = missions[0]
+        m = require_available_mission_of_type(game_world, MISSION_STEALFILE)
         balance_before = game_world.player.balance
         accept_mission(game_world, m.id)
         game_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))

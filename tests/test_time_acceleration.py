@@ -25,15 +25,16 @@ def test_time_progression_speed_8():
     engine.start()
 
     start_ticks = engine.state.clock.tick_count
-    time.sleep(1.1) # Wait 1 second
+    time.sleep(2.0)  # 2 seconds at 8 Hz -> ~16 ticks
     end_ticks = engine.state.clock.tick_count
 
     engine.stop()
 
-    # At speed 8, should be ~8 ticks
+    # At speed 8 the engine should deliver ~16 ticks in 2s. The old broken logic
+    # gave 80+ (interval ignored). Bounds allow 0.5x-1.5x slippage so a busy CPU
+    # cannot fail the run, while a regression to one tick per loop still would.
     delta = end_ticks - start_ticks
-    # Current broken logic might give 80 ticks
-    assert 6 <= delta <= 10, f"Expected ~8 ticks at speed 8, got {delta}"
+    assert 8 <= delta <= 24, f"Expected ~16 ticks at speed 8, got {delta}"
 
 def test_trace_acceleration():
     engine = GameEngine()

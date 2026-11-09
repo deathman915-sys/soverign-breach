@@ -26,6 +26,7 @@ from core.mission_engine import (
     verify_mission_completion,
 )
 from core.world_generator import generate_world
+from mission_helpers import require_mission_of_type as _require_mission_of_type
 
 
 @pytest.fixture
@@ -87,16 +88,14 @@ class TestAvailableMissions:
 
     def test_excludes_accepted_missions(self, fresh_world):
         available_before = get_available_missions(fresh_world)
-        if not available_before:
-            pytest.skip("No available missions")
+        assert available_before, "fresh world generated no available missions"
         accept_mission(fresh_world, available_before[0]["id"])
         available_after = get_available_missions(fresh_world)
         assert len(available_after) == len(available_before) - 1
 
     def test_excludes_completed_missions(self, fresh_world):
         available = get_available_missions(fresh_world)
-        if not available:
-            pytest.skip("No available missions")
+        assert available, "fresh world generated no available missions"
         # Find the mission object matching the first available
         m = next(m for m in fresh_world.missions if m.id == available[0]["id"])
         m.is_completed = True
@@ -188,11 +187,7 @@ class TestActiveMissions:
 
 class TestCompleteMission:
     def test_complete_steal_file_mission(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        steal_missions = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal_missions:
-            pytest.skip("No steal file mission generated")
-        m = steal_missions[0]
+        m = _require_mission_of_type(fresh_world, MISSION_STEALFILE)
         accept_mission(fresh_world, m.id)
         # Fulfill requirement: put file in player VFS
         fresh_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))
@@ -202,11 +197,7 @@ class TestCompleteMission:
         assert result["rating_gain"] >= 1
 
     def test_complete_delete_data_mission(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        delete_missions = [m for m in missions if m.mission_type == MISSION_DELETEDATA]
-        if not delete_missions:
-            pytest.skip("No delete data mission generated")
-        m = delete_missions[0]
+        m = _require_mission_of_type(fresh_world, MISSION_DELETEDATA)
         accept_mission(fresh_world, m.id)
         # Fulfill requirement: remove all data files from target
         target = fresh_world.computers.get(m.target_computer_ip)
@@ -240,11 +231,7 @@ class TestCompleteMission:
         assert result["success"] is False
 
     def test_complete_pays_player(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        steal_missions = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal_missions:
-            pytest.skip("No steal file mission generated")
-        m = steal_missions[0]
+        m = _require_mission_of_type(fresh_world, MISSION_STEALFILE)
         accept_mission(fresh_world, m.id)
         balance_before = fresh_world.player.balance
         fresh_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))
@@ -252,11 +239,7 @@ class TestCompleteMission:
         assert fresh_world.player.balance == balance_before + m.payment
 
     def test_complete_increases_rating(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        steal_missions = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal_missions:
-            pytest.skip("No steal file mission generated")
-        m = steal_missions[0]
+        m = _require_mission_of_type(fresh_world, MISSION_STEALFILE)
         accept_mission(fresh_world, m.id)
         rating_before = fresh_world.player.uplink_rating
         fresh_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))
@@ -264,11 +247,7 @@ class TestCompleteMission:
         assert fresh_world.player.uplink_rating > rating_before
 
     def test_complete_sends_message(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        steal_missions = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal_missions:
-            pytest.skip("No steal file mission generated")
-        m = steal_missions[0]
+        m = _require_mission_of_type(fresh_world, MISSION_STEALFILE)
         accept_mission(fresh_world, m.id)
         msg_count_before = len(fresh_world.messages)
         fresh_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))
@@ -343,39 +322,23 @@ class TestMissionDeadlines:
 
 class TestVerifyMissionCompletion:
     def test_steal_file_verified(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        steal = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal:
-            pytest.skip("No steal file mission")
-        m = steal[0]
+        m = _require_mission_of_type(fresh_world, MISSION_STEALFILE)
         fresh_world.vfs.files.append(VFSFile(filename=m.completion_b, size_gq=1))
         assert verify_mission_completion(fresh_world, m) is True
 
     def test_steal_file_not_verified(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        steal = [m for m in missions if m.mission_type == MISSION_STEALFILE]
-        if not steal:
-            pytest.skip("No steal file mission")
-        m = steal[0]
+        m = _require_mission_of_type(fresh_world, MISSION_STEALFILE)
         assert verify_mission_completion(fresh_world, m) is False
 
     def test_delete_data_verified(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        delete = [m for m in missions if m.mission_type == MISSION_DELETEDATA]
-        if not delete:
-            pytest.skip("No delete data mission")
-        m = delete[0]
+        m = _require_mission_of_type(fresh_world, MISSION_DELETEDATA)
         target = fresh_world.computers.get(m.target_computer_ip)
         if target:
             target.files = [f for f in target.files if f.file_type != 1]
         assert verify_mission_completion(fresh_world, m) is True
 
     def test_delete_data_not_verified(self, fresh_world):
-        missions = generate_missions(fresh_world, 5)
-        delete = [m for m in missions if m.mission_type == MISSION_DELETEDATA]
-        if not delete:
-            pytest.skip("No delete data mission")
-        m = delete[0]
+        m = _require_mission_of_type(fresh_world, MISSION_DELETEDATA)
         # Ensure target has data files so verification fails
         target = fresh_world.computers.get(m.target_computer_ip)
         if target:

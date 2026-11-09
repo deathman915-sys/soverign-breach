@@ -431,8 +431,7 @@ class TestLogisticsHijack:
         le = LogisticsEngine()
         world.clock.tick_count = 1000
         le.tick(world)
-        if not world.world.manifests:
-            pytest.skip("No manifests generated")
+        assert world.world.manifests, "logistics engine generated no manifests"
         manifest = world.world.manifests[0]
         from core.engine import EventEmitter
         from core.pmc_engine import PMCEngine

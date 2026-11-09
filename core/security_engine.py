@@ -10,6 +10,7 @@ import logging
 import random
 import string
 
+from core import constants as C
 from core import trace_engine
 from core.game_state import GameState
 
