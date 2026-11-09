@@ -8,8 +8,9 @@ This document defines the advanced simulation parameters, module interactions, a
 The system fundamentally rejects a monolithic structure in favor of a highly decoupled, modular design akin to an Entity Component System (ECS).
 
 * **The Bridge (`Eel`):** The HTML5/CSS/JS frontend acts purely as a visual renderer and input catcher. It communicates exclusively via Eel.
-* **The Hub (`core/engine.py`):** The central Python engine acts as a **Message Broker**. It does not run specific game logic (like hacking or routing). Instead, it receives Eel callbacks from the Web UI and routes them to the appropriate standalone Python modules.
-* **The Modules:** Independent Python scripts (e.g., `gateway.py`, `map_router.py`, `remote_target.py`) that handle specific domain logic. They communicate with each other *only* through `core/engine.py`. 
+* **The Bridge (`web_main.py` + `Eel`):** The HTML5/CSS/JS frontend acts purely as a visual renderer and input catcher. `web_main.py` is the Eel orchestrator: it exposes Python callables via `@eel.expose` and pushes state updates down to the browser.
+* **The Tick Engine (`core/engine.py`):** `GameEngine` runs a background thread whose `_tick` advances the clock and dispatches to domain handlers every tick. It owns orchestration, not domain rules: `_tick_hardware_and_tasks`, `_tick_connection_and_trace`, `_tick_legal_and_security`, `_tick_economy_and_world`. All mutable state lives in `core/game_state.py` (`GameState`), the single source of truth.
+* **The Modules:** Independent Python modules that own specific domain logic — `connection_manager.py` (connections/bouncing), `trace_engine.py`, `security_engine.py`, `finance_engine.py`, `task_engine.py` (tool execution), `hardware_engine.py`, `mission_engine.py`, `plot_engine.py`, `remote_controller.py` (view-models). They mutate `GameState` and do not call each other's internals; orchestration stays in the engine.
 
 ---
 

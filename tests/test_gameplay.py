@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
+from mission_helpers import require_available_mission_of_type, require_mission_of_type
 
 from core.connection_manager import connect, disconnect
 from core.event_scheduler import process_events, schedule_initial_events
@@ -26,7 +27,6 @@ from core.news_engine import get_recent_news, tick_news
 from core.npc_engine import get_rankings, tick_npcs
 from core.store_engine import buy_software
 from core.world_generator import generate_world
-from mission_helpers import require_available_mission_of_type, require_mission_of_type
 
 
 @pytest.fixture

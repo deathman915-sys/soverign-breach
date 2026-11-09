@@ -42,8 +42,8 @@ def main():
                 # Logging the successful audit of the Core Logic, explicitly noting prototype exclusion.
                 entry = f"SESSION:{time.strftime('%Y-%m-%d')}|Jules.audit.complete|SCOPE:core-logic-minus-prototypes|STAT:resonance.verified|★★★"
                 subprocess.run(["powershell", "-Command", f'mempalace_diary_write --agent_name "Jules" --entry "{entry}"'], capture_output=True)
-            except:
-                pass 
+            except Exception as exc:  # never let a diary write kill the sentinel
+                print(f"jules_sentinel: mempalace_diary_write failed: {exc}")
 
             break
 

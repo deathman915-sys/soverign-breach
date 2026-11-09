@@ -11,7 +11,7 @@ This document tracks what has been ported from the original Uplink C++ source co
 | `worldgenerator.cpp` | ✅ | `core/world_generator.py` | Ported — generates computers, companies, people, initial missions, InterNIC, public servers |
 | `missiongenerator.cpp` | ✅ | `core/mission_engine.py` | Ported — generates missions with completion_a through completion_e, negotiation, deadlines, verification. **Phase 12 (April 2026):** All 4 record mission types (CHANGEACADEMIC, CHANGECRIMINAL, CHANGESOCIAL, CHANGEMEDICAL) now generate with proper completion criteria and verify correctly against actual record field changes. |
 | `newsgenerator.cpp` | ✅ | `core/news_engine.py` | Ported — multi-part templates (headline+body), event-driven articles, ambient news, stock crash detection |
-| `plotgenerator.cpp` | ⚠️ | `core/plot_engine.py` | Partially ported — Revelation Act 1 trigger exists; Faith and ARC storylines are stubs; no act progression logic |
+| `plotgenerator.cpp` | ⚠️ | `core/plot_engine.py` | Partially ported — Revelation Acts 1-3 and Faith Acts 1-2 progress automatically; ARC Intro triggers at rating ≥ 20. `PLOT_FAITH_ACT3` and `PLOT_ARC_ACT1..3` are defined and labelled but never assigned, so those arcs stop at their intro; `consequencegenerator.cpp` and `runplotsceneevent.cpp` remain unported |
 | `consequencegenerator.cpp` | ⚠️ | — | Partially ported — CaughtHacking stub exists; needs full criminal record and arrest scheduling logic |
 | `langenerator.cpp` | ✅ | `core/lan_engine.py` | Ported — LAN topology generation, node probing, spoofing, force locks |
 | `namegenerator.cpp` | ✅ | `core/name_generator.py` | Ported — generates person names and company names |
@@ -175,10 +175,9 @@ This document tracks what has been ported from the original Uplink C++ source co
 ## 8. High-Value Features NOT Yet Ported
 
 ### 8.1 Plot & Story System
-- **`plotgenerator.cpp`** — Three-act story arcs (Revelation, Faith, ARC) with scene progression
 - **`consequencegenerator.cpp`** — Mission chaining, cause-and-effect story logic
 - **`runplotsceneevent.cpp`** — Plot scene execution
-- **Current SB state:** **Fully ported** — `core/plot_engine.py` implements Revelation Acts 1-3, Faith Acts 1-2, ARC Intro; `Revelation` / `Faith` tools implemented; plot milestones trigger emails/news
+- **Current SB state:** Partially ported — `core/plot_engine.py` advances Revelation Acts 1-3 and Faith Acts 1-2 automatically and triggers ARC Intro at rating >= 20. `PLOT_FAITH_ACT3` and `PLOT_ARC_ACT1..3` are defined and labelled but no code assigns them, so those arcs stop at their intro. `Revelation` / `Faith` tools and plot milestone emails/news are wired.
 
 ### 8.2 Record Systems
 - **`databank.cpp`** / **`recordbank.cpp`** — Academic, criminal, medical, social security record storage and manipulation

@@ -160,27 +160,27 @@ def force_lan_lock(state: GameState, target_ip: str, node_id: int) -> dict:
     lan = _lan_states.get(target_ip)
     if lan is None or not lan.is_active:
         return {"success": False, "error": "No active LAN scan"}
-    
+
     if node_id >= len(lan.nodes):
         return {"success": False, "error": "Node not found"}
-    
+
     node = lan.nodes[node_id]
     if node.node_type != "lock":
         return {"success": False, "error": "Target is not a lock node"}
-    
+
     node.is_compromised = True
     node.node_type = "terminal"  # Convert to accessible terminal
-    
+
     # Check if monitor is active on target - trigger trace
     computer = state.computers.get(target_ip)
     if computer:
-        monitor_active = any(sec.security_type == 3 and sec.is_active and not sec.is_bypassed 
+        monitor_active = any(sec.security_type == 3 and sec.is_active and not sec.is_bypassed
                             for sec in computer.security_systems)
         if monitor_active and not state.connection.trace_active:
             from core.trace_engine import start_trace
             start_trace(state)
             log.warning(f"LAN_Force triggered security monitor on {target_ip}")
-    
+
     return {"success": True, "node": _node_dict(node)}
 
 

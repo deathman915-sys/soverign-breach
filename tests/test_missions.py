@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
+from mission_helpers import require_mission_of_type as _require_mission_of_type
 
 from core.game_state import DataFile, GameState, VFSFile
 from core.mission_engine import (
@@ -26,7 +27,6 @@ from core.mission_engine import (
     verify_mission_completion,
 )
 from core.world_generator import generate_world
-from mission_helpers import require_mission_of_type as _require_mission_of_type
 
 
 @pytest.fixture

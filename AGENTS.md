@@ -12,7 +12,7 @@ This file provides guidance to various AI agents when working with code in this 
 
 ## Common Commands
 - **Run the Game (Web Interface - Primary)**: `python web_main.py`
-- **Run the Game (Legacy Qt UI - Test)**: `python main.py`
+- **Run the Game (Legacy Qt UI - Test)**: `python legacy_qt/main.py`
 - **Run Tests**: `pytest` (e.g., `pytest tests/test_core.py`)
 - **Linting**: `ruff check .` (preferred) or `flake8`
 

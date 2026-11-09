@@ -7,7 +7,6 @@ Ported from the ajhenley fork — simplified for initial release.
 from __future__ import annotations
 
 import logging
-import random
 
 from core.game_state import GameState, Message
 
@@ -110,7 +109,7 @@ def check_plot_triggers(state: GameState) -> list[dict]:
             })
             # Generate news
             from core.news_engine import add_news
-            add_news(state, "custom", headline="BREAKING: ARC Mainframe Compromised — Revelation Virus Exposes Global Conspiracy", 
+            add_news(state, "custom", headline="BREAKING: ARC Mainframe Compromised — Revelation Virus Exposes Global Conspiracy",
                      body="The ARC Mainframe has been infiltrated by the Revelation virus. Classified documents revealing a global conspiracy are being leaked worldwide.")
 
     # Faith storyline triggered at negative neuromancer rating

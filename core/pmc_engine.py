@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from core.game_state import GameState, ManifestStatus, PMCSquad, TransportManifest
-from dataclasses import dataclass
 
 if TYPE_CHECKING:
     from core.engine import EventEmitter
@@ -26,7 +26,7 @@ class BallisticResult:
 
 class KineticEngine:
     """Ballistic calculator for PMC tactical operations."""
-    
+
     def __init__(self):
         # Constants for .338 Lapua Magnum (approximate)
         self.GRAVITY = 9.81
@@ -38,34 +38,38 @@ class KineticEngine:
         """
         # Time of flight
         tof = range_m / self.VELOCITY
-        
+
         # Gravity Drop (cm)
         drop = 0.5 * self.GRAVITY * (tof ** 2) * 100
-        
+
         # Wind Drift (cm)
         rad = math.radians(wind_dir_deg)
         cross_wind = wind_ms * math.sin(rad)
         drift = cross_wind * tof * 50  # Arbitrary factor for visible drift
-        
+
         # Scope Compensation (MOA to cm at range)
         # 1 MOA is ~2.9cm at 100m
         moa_to_cm = (range_m / 100.0) * 2.908
         comp_elev = elev_moa * moa_to_cm
         comp_wind = windage_moa * moa_to_cm
-        
+
         final_y = drop - comp_elev
         final_x = drift - comp_wind
-        
+
         # Hit detection (Target is 20cm x 40cm)
         is_hit = abs(final_x) < 10 and abs(final_y) < 20
-        
+
         msg = "TARGET NEUTRALIZED" if is_hit else "MISS: ADJUST AND RE-ENGAGE"
         if not is_hit:
-            if final_y > 20: msg += " (SHOT LOW)"
-            elif final_y < -20: msg += " (SHOT HIGH)"
-            if final_x > 10: msg += " (DRIFT RIGHT)"
-            elif final_x < -10: msg += " (DRIFT LEFT)"
-        
+            if final_y > 20:
+                msg += " (SHOT LOW)"
+            elif final_y < -20:
+                msg += " (SHOT HIGH)"
+            if final_x > 10:
+                msg += " (DRIFT RIGHT)"
+            elif final_x < -10:
+                msg += " (DRIFT LEFT)"
+
         return BallisticResult(is_hit, drop, drift, msg)
 
 
@@ -85,13 +89,13 @@ class PMCEngine:
         drop = 0.5 * self.kinetic.GRAVITY * (tof ** 2) * 100
         moa_to_cm = (range_m / 100.0) * 2.908
         elev_moa = drop / moa_to_cm
-        
+
         # Calculate windage based on actual wind
         rad = math.radians(wind_dir_deg)
         cross_wind = wind_ms * math.sin(rad)
         drift = cross_wind * tof * 50  # Same factor as calculate_shot
         windage_moa = drift / moa_to_cm if moa_to_cm != 0 else 0
-        
+
         return elev_moa, windage_moa
 
     def attempt_intercept(self, state: GameState, manifest: TransportManifest, squad: PMCSquad) -> bool:

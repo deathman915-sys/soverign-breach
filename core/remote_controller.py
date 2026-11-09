@@ -757,9 +757,15 @@ class RemoteController:
         return {"type": "sw_sales", "title": "Software Upgrades", "items": items, "html": html}
 
     def _render_hw_sales_screen(self) -> dict:
-        from core.store_engine import (get_addon_catalog, get_cooling_catalog,
-                                        get_cpu_catalog, get_hardware_catalog,
-                                        get_memory_catalog, get_modem_catalog, get_psu_catalog)
+        from core.store_engine import (
+            get_addon_catalog,
+            get_cooling_catalog,
+            get_cpu_catalog,
+            get_hardware_catalog,
+            get_memory_catalog,
+            get_modem_catalog,
+            get_psu_catalog,
+        )
         gateways = get_hardware_catalog()
         cooling = get_cooling_catalog()
         psu = get_psu_catalog()

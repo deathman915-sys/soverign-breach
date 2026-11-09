@@ -41,7 +41,7 @@ def calculate_trace_speed(state: GameState, target_ip: str) -> float:
         has_admin = "admin" in target.accounts
         # Check if this is a bank (has bank accounts)
         is_bank = any(a.bank_ip == target_ip for a in state.bank_accounts)
-        
+
         # Admin access requires knowing the ACTUAL admin password
         if has_admin and has_known_password:
             is_admin_access = (known_password == admin_password)

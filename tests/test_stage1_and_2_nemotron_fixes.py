@@ -21,8 +21,6 @@ from core.game_state import (
     GameState,
     NodeType,
     SecuritySystem,
-    SoftwareType,
-    VFSFile,
 )
 from core.remote_controller import RemoteController
 from core.world_generator import generate_world
@@ -61,7 +59,7 @@ class TestEncrypterSecurity:
             assert comp is not None, f"Missing computer {ip}"
             encrypters = [s for s in comp.security_systems if s.security_type == C.SEC_TYPE_ENCRYPTER]
             assert len(encrypters) >= 1, f"{comp.name} ({ip}) missing Encrypter security system"
-            assert encrypters[0].level >= 3, f"Encrypter level should be >= 3"
+            assert encrypters[0].level >= 3, "Encrypter level should be >= 3"
 
     def test_financial_company_internal_servers_have_encrypter(self, world):
         """Financial company internal servers should have Encrypter."""
@@ -74,10 +72,11 @@ class TestEncrypterSecurity:
                     if wc.name == comp.company_name and wc.company_type == CompanyType.FINANCIAL:
                         financial_internal_servers.append(comp)
                         break
-        
+
         # If no financial companies generated, create one for testing
         if not financial_internal_servers:
             import random
+
             from core.name_generator import generate_ip
             financial_comp = Computer(
                 ip=generate_ip(random.Random()),
@@ -92,7 +91,7 @@ class TestEncrypterSecurity:
             )
             world.computers[financial_comp.ip] = financial_comp
             financial_internal_servers = [financial_comp]
-        
+
         for comp in financial_internal_servers:
             encrypters = [s for s in comp.security_systems if s.security_type == C.SEC_TYPE_ENCRYPTER]
             assert len(encrypters) >= 1, f"Financial server {comp.name} missing Encrypter"
@@ -136,8 +135,8 @@ class TestEncrypterSecurity:
 class TestLogDeleterPreservesInternalLogs:
     def test_log_deleter_v4_deletes_public_only(self, state):
         """Log_Deleter v4+ should delete public logs but preserve internal_logs."""
-        from core.task_engine import start_task, tick_task
         from core.game_state import AccessLog
+        from core.task_engine import start_task, tick_task
 
         target = Computer(ip="1.1.1.1", name="Target")
         target.add_log(AccessLog(subject="Connection", from_ip="127.0.0.1", tick_created=0))
@@ -160,8 +159,8 @@ class TestLogDeleterPreservesInternalLogs:
 
     def test_log_deleter_v3_preserves_internal_logs(self, state):
         """Log_Deleter v3 should also preserve internal_logs."""
-        from core.task_engine import start_task, tick_task
         from core.game_state import AccessLog
+        from core.task_engine import start_task, tick_task
 
         target = Computer(ip="1.1.1.1", name="Target")
         target.add_log(AccessLog(subject="Connection", from_ip="127.0.0.1", tick_created=0))
@@ -184,10 +183,10 @@ class TestLogDeleterPreservesInternalLogs:
 class TestBankRobberyTimer:
     def test_clear_robbery_logs_when_transfer_logs_wiped(self):
         """Bank robbery timer should clear when public transfer logs are deleted."""
-        from core.finance_engine import transfer_funds, open_account
-        from core.bank_robbery import clear_robbery_logs, record_illegal_transfer, get_active_robbery
+        from core.bank_robbery import clear_robbery_logs, get_active_robbery, record_illegal_transfer
+        from core.finance_engine import open_account, transfer_funds
+        from core.game_state import Computer, GameState
         from core.task_engine import start_task, tick_task
-        from core.game_state import Computer, BankAccount, GameState
 
         state = GameState()
         # Create bank computers explicitly
@@ -254,7 +253,7 @@ class TestTraceSpeedModifiers:
         state.player.known_passwords["10.0.0.1"] = "secret"
         speed = calculate_trace_speed(state, "10.0.0.1")
         no_acc_speed = 10 * 0.1
-        assert speed > no_acc_speed, f"Known password should be faster than no account"
+        assert speed > no_acc_speed, "Known password should be faster than no account"
 
     def test_admin_access_normal_speed(self, state):
         """Admin access should give normal trace speed (1.0x)."""
@@ -396,7 +395,6 @@ class TestModularHardwareStore:
 class TestSessionScopedBypass:
     def test_bypass_persists_until_disconnect(self, state):
         """is_bypassed should persist during active connection, clear on disconnect."""
-        from core.connection_manager import connect, disconnect
         from core.security_engine import recover_compromised_systems
 
         state.computers["10.0.0.1"] = Computer(
