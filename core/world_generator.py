@@ -105,8 +105,13 @@ def _add_core_servers(state: GameState, rng: random.Random):
             comp.accounts["admin"] = admin_pass
             comp.screens.append(ComputerScreen(screen_type=C.SCREEN_PASSWORDSCREEN, data1=admin_pass))
 
-        # Standard Screens
-        for st in [C.SCREEN_MENUSCREEN, C.SCREEN_LOGSCREEN, C.SCREEN_CONSOLESCREEN]:
+        # Standard Screens (every server exposes a file server, as in Uplink)
+        for st in [
+            C.SCREEN_MENUSCREEN,
+            C.SCREEN_LOGSCREEN,
+            C.SCREEN_CONSOLESCREEN,
+            C.SCREEN_FILESERVERSCREEN,
+        ]:
             comp.screens.append(ComputerScreen(screen_type=st))
 
         # Special Screens
@@ -308,6 +313,7 @@ def _generate_corporate_network(state: GameState, rng: random.Random):
         pub.screens.append(ComputerScreen(screen_type=C.SCREEN_MENUSCREEN))
         pub.screens.append(ComputerScreen(screen_type=C.SCREEN_BBSSCREEN))
         pub.screens.append(ComputerScreen(screen_type=C.SCREEN_LOGSCREEN))
+        pub.screens.append(ComputerScreen(screen_type=C.SCREEN_FILESERVERSCREEN))
         pub.screens.append(ComputerScreen(screen_type=C.SCREEN_CONSOLESCREEN))
         state.computers[pub.ip] = pub
 
@@ -329,6 +335,7 @@ def _generate_corporate_network(state: GameState, rng: random.Random):
         )
         internal.screens.append(ComputerScreen(screen_type=C.SCREEN_MENUSCREEN))
         internal.screens.append(ComputerScreen(screen_type=C.SCREEN_LOGSCREEN))
+        internal.screens.append(ComputerScreen(screen_type=C.SCREEN_FILESERVERSCREEN))
         internal.screens.append(ComputerScreen(screen_type=C.SCREEN_CONSOLESCREEN))
 
         internal.files.append(

@@ -1210,11 +1210,24 @@ function showDisavowedOverlay(evt) {
 
 async function stopTask(id) { await eel.stop_task(id)(); refreshApp('tasks'); refreshApp('memory_banks'); }
 
-async function applyTool(type, id) {
+async function applyTool(type, id, toolName) {
     if (!currentRemoteIp) return;
-    // For now, we assume a selected tool or find the first active one
+    // With an explicit toolName (file-server COPY/DEL buttons) run that exact
+    // tool; otherwise fall back to whichever tool is active in RAM.
     const state = await eel.get_remote_state(currentRemoteIp)();
-    const activeTool = state.local_ram.find(t => t.active);
+    let activeTool;
+    if (toolName) {
+        // Store/manifest names are humanized ("File Copier v1.0"); RAM entries are
+        // "File Copier v1". Normalise both sides before comparing.
+        const owned = state.local_ram.find(
+            t => t.name.split(" v")[0].replace(/\s+/g, "_") === toolName
+        );
+        if (!owned) return showNotification(`${toolName.replace(/_/g, " ")} not installed in gateway RAM`, "warning");
+        if (!owned.active) return showNotification(`Activate ${owned.name} in Memory Banks first`, "warning");
+        activeTool = owned;
+    } else {
+        activeTool = state.local_ram.find(t => t.active);
+    }
     if (!activeTool) return showNotification("No active tool in RAM", "warning");
 
     const res = await eel.execute_hack(currentRemoteIp, activeTool.name, type, id.toString())();
@@ -1222,6 +1235,10 @@ async function applyTool(type, id) {
     else showNotification(res.msg || "Hack failed", "critical");
     refreshRemote();
 }
+
+// File-server screen buttons (emitted by ScreenHTMLBuilder / renderRemote).
+function serverCopyFile(name) { applyTool('file', name, 'File_Copier'); }
+function serverDeleteFile(name) { applyTool('file', name, 'File_Deleter'); }
 
 async function sendConsoleCmd() {
     const input = document.getElementById('console-input');

@@ -101,7 +101,7 @@ This document tracks what has been ported from the original Uplink C++ source co
 | Uplink Screen | Ported? | SB Equivalent | Status Notes |
 |---|---|---|---|
 | `bbsscreen` | ✅ | `core/apps/missions.py` | Ported — mission BBS |
-| `fileserverscreen` | ✅ | `web/js/main.js` (remote view) | Ported — file listing and operations |
+| `fileserverscreen` | ✅ | `web/js/os.js` (remote view) | Ported — file listing, COPY (File_Copier) and DEL (File_Deleter). Every generated server carries the screen; `serverCopyFile`/`serverDeleteFile` dispatch to the matching tool. Stolen/deleted files feed MISSION_STEALFILE and MISSION_DELETEDATA end to end. |
 | `passwordscreen` | ✅ | `web/js/main.js` (remote view) | Ported — password cracking UI |
 | `highsecurityscreen` | ✅ | `web/js/main.js` (remote view) | Ported — security stack visualization |
 | `logscreen` | ✅ | `web/js/main.js` (remote view) | Ported — log viewing and deletion |
