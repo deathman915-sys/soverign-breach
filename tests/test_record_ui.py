@@ -123,6 +123,26 @@ class TestRecordScreenRenderers:
         assert "No records found" in data["html"]
 
 
+    def test_every_record_renderer_supplies_html(self, rc):
+        """The client has no record renderer of its own any more (a second one existed
+        and was unreachable), so every record screen MUST ship its markup."""
+        from core.game_state import Computer, NodeType
+
+        for fn in [
+            rc._render_academic_screen,
+            rc._render_criminal_screen,
+            rc._render_social_security_screen,
+            rc._render_medical_screen,
+        ]:
+            comp = Computer(ip="10.9.9.9", name="DB", computer_type=NodeType.INTERNAL_SRV)
+            comp.recordbank.append(Record(name="Sample", fields={"IQ": "100"}))
+            data = fn(comp)
+            assert data.get("html"), f"{fn.__name__} returned no html — the screen would render blank"
+            assert data.get("recordbank") is not None, (
+                f"{fn.__name__} must also ship recordbank so viewRecord can open a dossier"
+            )
+
+
 class TestRecordScreenHTMLBuilder:
     def test_build_record_screen_with_records(self):
         """Builder should produce valid HTML for records."""

@@ -546,16 +546,6 @@ class RemoteController:
         else:
             return self._render_company_info(comp)
 
-    def _render_record_bank(self, comp, bank_type: str) -> dict:
-        return {
-            "type": bank_type,
-            "title": comp.name,
-            "recordbank": [
-                {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
-                for r in comp.recordbank
-            ],
-        }
-
     def _render_academic_screen(self, comp) -> dict:
         records = [
             {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}

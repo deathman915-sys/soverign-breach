@@ -725,7 +725,7 @@ async function refreshRemote() {
         document.getElementById('srv-name').textContent = data.server.name; document.getElementById('srv-ip').textContent = data.server.ip;
         const sec = data.server.security; ['proxy','firewall','monitor','encrypter'].forEach(s => updateSecurityStackBar(s, sec[s]));
         const trace = document.getElementById('trace-indicator-remote'); if (trace) { if (data.trace_active) { trace.classList.remove('hidden'); document.getElementById('trace-fill-remote').style.width = data.trace_progress + '%'; } else trace.classList.add('hidden'); }
-        const s = data.current_screen; if (s) { if (s.recordbank) { window._recordData = s.recordbank; } if (s.html) content.innerHTML = s.html; else switch(s.type) { case 'menu': renderMenuScreen(content, s); break; case 'file_server': renderFileServerScreen(content, s); break; case 'logs': renderLogScreen(content, s); break; case 'bbs': renderBBSScreen(content, s); break; case 'links': renderLinksScreen(content, s); break; case 'academic': renderRecordScreen(content, s, "ACADEMIC", "cyan"); break; case 'criminal': renderRecordScreen(content, s, "CRIMINAL", "red"); break; case 'social_security': renderRecordScreen(content, s, "SOCSEC", "green"); break; case 'medical': renderRecordScreen(content, s, "MEDICAL", "orange"); break; case 'password': renderPasswordScreen(content, s); break; case 'console': renderConsoleScreen(content, s); break; } }
+        const s = data.current_screen; if (s) { if (s.recordbank) { window._recordData = s.recordbank; } if (s.html) content.innerHTML = s.html; else switch(s.type) { case 'menu': renderMenuScreen(content, s); break; case 'file_server': renderFileServerScreen(content, s); break; case 'logs': renderLogScreen(content, s); break; case 'bbs': renderBBSScreen(content, s); break; case 'links': renderLinksScreen(content, s); break; case 'password': renderPasswordScreen(content, s); break; case 'console': renderConsoleScreen(content, s); break; default: console.warn('OS: screen payload had no html and no renderer', s.type); } }
     } catch (e) { console.error("OS: refreshRemote failure", e); }
 }
 
@@ -800,32 +800,11 @@ async function recoverLog(idx) {
         else showNotification("Recovery failed", "critical");
     } catch(e) {}
 }
-function renderRecordScreen(el, s, title, theme) { 
-    // Specialized Record Database UI (Phase 27)
-    const records = s.recordbank || []; 
-    window._recordData = records; // Store for JS access
-    
-    el.innerHTML = `
-        <div style="padding:15px; display:grid; grid-template-columns: 240px 1fr; gap:15px; height:100%; background:rgba(0,0,0,0.4);">
-            <div style="border-right:1px solid #222; overflow-y:auto; background:rgba(0,0,0,0.2); padding-right:10px;">
-                <div style="color:var(--${theme}); font-weight:bold; margin-bottom:10px; font-size:10px; letter-spacing:1px; display:flex; justify-content:space-between;">
-                    <span>${title} DATABASE</span>
-                    <span style="font-size:8px; color:#444;">${records.length} ENTRIES</span>
-                </div>
-                ${records.map((r, i) => `
-                    <div class="record-item" style="padding:8px 10px; border-bottom:1px solid #111; cursor:pointer; font-size:11px; display:flex; align-items:center; gap:8px;" onclick="viewRecord(${i}, '${theme}')">
-                        <div style="width:4px; height:4px; border-radius:50%; background:var(--${theme});"></div>
-                        <span style="color:#ccc;">${r.name.toUpperCase()}</span>
-                    </div>`).join('')}
-            </div>
-            <div id="record-detail" style="padding:20px; color:var(--text-dim); display:flex; flex-direction:column; align-items:center; justify-content:center;">
-                <div style="border:1px solid #222; padding:30px; background:rgba(0,0,0,0.3); text-align:center;">
-                    <div style="color:#333; letter-spacing:3px; font-size:12px; font-weight:bold; margin-bottom:10px;">SECURE ACCESS REQUIRED</div>
-                    <div style="color:#111; font-size:9px;">SELECT DATASET FOR DECRYPTION AND ANALYSIS</div>
-                </div>
-            </div>
-        </div>`; 
-}
+// Record screens are rendered SERVER-SIDE (ScreenHTMLBuilder.build_record_screen_html)
+// and injected as `s.html`; a second client-side renderer used to live here and was
+// unreachable — two authorities for one screen, with different markup. Removed
+// 2026-12-02. `window._recordData` is now assigned from the payload in refreshRemote,
+// which is also what makes `viewRecord` clickable.
 
 // Deterministic local identicon for a record's dossier photo.
 // Replaces https://i.pravatar.cc/150?u=..., which required network access and
