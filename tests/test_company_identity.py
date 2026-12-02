@@ -83,6 +83,49 @@ class TestGenerateWorldCompanyIdentity:
             assert owners.get(company.name, 0) >= 1, f"{company.name} has no servers bound to it"
 
 
+class TestPersonIdentity:
+    """Person names are an identity key too: `Record.name` and mission
+    `completion_b` address a record by name, and the rankings list keyed on it.
+    Measured 2026-12-02: 27/50 generated worlds contained a duplicate person name,
+    which let a record mission name one person and edit another's record."""
+
+    def test_person_names_are_unique_within_a_world(self):
+        for seed in range(30):
+            state = GameState()
+            generate_world(state, rng=random.Random(seed))
+            names = [p.name for p in state.world.people]
+            dupes = {n for n in names if names.count(n) > 1}
+            assert dupes == set(), f"duplicate person names (seed {seed}): {sorted(dupes)[:5]}"
+
+    def test_every_record_bank_name_is_unique(self):
+        from core import constants as C
+
+        state = GameState()
+        generate_world(state, rng=random.Random(3))
+        for ip in (C.IP_ACADEMICDATABASE, C.IP_GLOBALCRIMINALDATABASE,
+                   C.IP_SOCIALSECURITYDATABASE, C.IP_CENTRALMEDICALDATABASE):
+            bank = state.computers[ip].recordbank
+            names = [r.name for r in bank]
+            assert len(names) == len(set(names)), f"{ip} has duplicate record names"
+
+    def test_naive_person_draws_do_collide(self):
+        """Negative control: raw draws from the same vocab DO repeat, so the guard matters.
+
+        One 75-draw batch can come out clean (~30% of the time), so this samples
+        several batches and requires at least one collision — a single-seed
+        assertion would itself be the flake it is meant to prevent.
+        """
+        from core.name_generator import FIRST_NAMES, LAST_NAMES
+
+        collided = 0
+        for seed in range(20):
+            rng = random.Random(seed)
+            names = [f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}" for _ in range(75)]
+            if len(names) != len(set(names)):
+                collided += 1
+        assert collided > 0, "negative control failed: 20 batches of 75 raw draws never collided"
+
+
 class TestMergePreservesCompanyIdentity:
     def test_merge_renames_and_rebinds_servers(self):
         state = GameState()

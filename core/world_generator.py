@@ -167,13 +167,33 @@ def _add_core_servers(state: GameState, rng: random.Random):
         add_server(**cfg)
 
 
+def _unique_person_name(taken: set[str], rng: random.Random) -> str:
+    """Draw a person name not already used in this world.
+
+    Records are keyed by the person's NAME (`Record.name`, and mission
+    completion_b), and the rankings/agent list display names. The generator draws
+    75 names from a few thousand combinations, which measured as 27/50 worlds
+    (~54%) containing at least one duplicate — enough for a record mission to name
+    "Anthony Flores" and edit a different Anthony Flores's medical record.
+    """
+    base = generate_name(rng)
+    name = base
+    n = 2
+    while name in taken:
+        name = f"{base} {n}"
+        n += 1
+    taken.add(name)
+    return name
+
+
 def _generate_population(state: GameState, rng: random.Random):
+    taken: set[str] = set()
     # Agents - strictly 25 to match TestWorldGeneration.test_creates_people
     for i in range(25):
         state.world.people.append(
             Person(
                 id=i + 1,
-                name=generate_name(rng),
+                name=_unique_person_name(taken, rng),
                 is_agent=True,
                 uplink_rating=rng.randint(1, 5),
                 photo_index=rng.randint(1, C.NUM_STARTING_PHOTOS),
@@ -184,7 +204,7 @@ def _generate_population(state: GameState, rng: random.Random):
         state.world.people.append(
             Person(
                 id=100 + i,
-                name=generate_name(rng),
+                name=_unique_person_name(taken, rng),
                 is_agent=False,
                 age=rng.randint(20, 60),
                 photo_index=rng.randint(1, C.NUM_STARTING_PHOTOS),
@@ -206,8 +226,13 @@ def _create_person_records(
     state: GameState, name: str, is_agent: bool, age: int, rng: random.Random, photo_index: int = 0
 ):
     # 1. Social Security
-    dob = f"{rng.randint(1, 28)}-{rng.randint(1, 12)}-{2026 - age}"
-    ssn = f"{rng.randint(1000, 9999)}-{rng.randint(1000, 9999)}"
+    # Formats come from the ported Uplink generators (recordgenerator.cpp:100-105):
+    # an unpadded decimal SSN and "D - M - YYYY" with Uplink's 2010 epoch. The previous
+    # inline formats (hyphenated 4-4 digits, 2026 epoch) existed nowhere in the C++.
+    from core.number_generator import generate_date_of_birth, generate_social_security_number
+
+    dob = generate_date_of_birth(age, rng)
+    ssn = generate_social_security_number(rng)
     marital = rng.choice(["Single", "Married", "Divorced", "Widowed"])
     status = rng.choice(["Employed", "Unemployed", "Student", "Self-Employed"])
 

@@ -11,7 +11,7 @@ import logging
 import random
 
 from core import constants as C
-from core.game_state import DataFile, GameState, Message, Mission, NodeType
+from core.game_state import DataFile, GameState, Message, Mission, NodeType, Record
 from core.name_generator import generate_company_name
 
 log = logging.getLogger(__name__)
@@ -46,6 +46,16 @@ RECORD_MISSION_DBS = {
     MISSION_CHANGEMEDICAL: C.IP_CENTRALMEDICALDATABASE,
 }
 
+# (field, value the record must currently hold, value the mission requires).
+# The precondition column is what makes a brief match the data: it is queried with
+# RecordBank.get_all before the candidate is offered.
+RECORD_MISSION_FIELDS = {
+    MISSION_CHANGEACADEMIC: [("University", "None", "MIT"), ("IQ", "90", "155"), ("Other", "None", "Graduated")],
+    MISSION_CHANGECRIMINAL: [("Convictions", "None", "Robbery"), ("Convictions", "None", "Fraud")],
+    MISSION_CHANGESOCIAL: [("Personal Status", "Employed", "Deceased"), ("Marital Status", "Single", "Married")],
+    MISSION_CHANGEMEDICAL: [("Health Status", "Healthy", "Critical"), ("Allergies", "None", "Penicillin")],
+}
+
 
 def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
     """Generate ``count`` new missions and add them to state.missions.
@@ -70,9 +80,11 @@ def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
     feasible: list[int] = []
     if target_computers:
         feasible.extend([MISSION_STEALFILE, MISSION_DELETEDATA])
-    for m_type, db_ip in RECORD_MISSION_DBS.items():
-        db = state.computers.get(db_ip)
-        if db is not None and db.recordbank:
+    for m_type in RECORD_MISSION_DBS:
+        # Feasibility is "has at least one candidate", not merely "the database
+        # exists": the precondition query can legitimately come up empty, and drawing
+        # such a type would silently under-fill the board again.
+        if _record_mission_candidates(state, m_type):
             feasible.append(m_type)
 
     if not feasible:
@@ -95,26 +107,39 @@ def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
     return generated
 
 
-def _generate_record_mission(state: GameState, rng: random.Random, m_type: int, employer: str) -> Mission | None:
-    """Helper for record-based mission generation."""
-    record_fields = {
-        MISSION_CHANGEACADEMIC: [("University", "None", "MIT"), ("IQ", "90", "155"), ("Other", "None", "Graduated")],
-        MISSION_CHANGECRIMINAL: [("Convictions", "None", "Robbery"), ("Convictions", "None", "Fraud")],
-        MISSION_CHANGESOCIAL: [("Personal Status", "Employed", "Deceased"), ("Marital Status", "Single", "Married")],
-        MISSION_CHANGEMEDICAL: [("Health Status", "Healthy", "Critical"), ("Allergies", "None", "Penicillin")],
-    }
+def _record_mission_candidates(state: GameState, m_type: int) -> list[tuple[str, "Record", str, str, str]]:
+    """Every (db_ip, record, field, current_value, required_value) a mission could ask for.
+
+    Uplink's mission generator QUERY-SELECTS its target from a precondition
+    (missiongenerator.cpp:1310, 1579, 1601, 1749, 1776, 1806). The previous SB code
+    picked a random record and printed a canned "from" value, so a brief could describe
+    a state the record was not actually in. Candidates are now produced by the ported
+    RecordBank query, so the brief always matches the data — and the same function feeds
+    the feasibility scan in ``generate_missions`` so the count contract still holds.
+    """
+    from core.record_bank import RecordBank
 
     db_ip = RECORD_MISSION_DBS[m_type]
     db = state.computers.get(db_ip)
-    if not db or not db.recordbank:
+    if db is None or not db.recordbank:
+        return []
+
+    bank = RecordBank(db.recordbank)
+    candidates: list[tuple[str, Record, str, str, str]] = []
+    for field_name, old_val, new_val in RECORD_MISSION_FIELDS.get(m_type, []):
+        for record in bank.get_all(f"{field_name} = {old_val}"):
+            candidates.append((db_ip, record, field_name, old_val, new_val))
+    return candidates
+
+
+def _generate_record_mission(state: GameState, rng: random.Random, m_type: int, employer: str) -> Mission | None:
+    """Helper for record-based mission generation."""
+    candidates = _record_mission_candidates(state, m_type)
+    if not candidates:
         return None
 
-    record = rng.choice(db.recordbank)
-    field_options = record_fields.get(m_type, [])
-    if not field_options:
-        return None
-
-    field_name, old_val, new_val = rng.choice(field_options)
+    db_ip, record, field_name, old_val, new_val = rng.choice(candidates)
+    db = state.computers[db_ip]
     difficulty = max(1, int(db.hack_difficulty / 20))
     payment = int(difficulty * rng.randint(500, 1500))
 

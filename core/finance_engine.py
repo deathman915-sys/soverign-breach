@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 import random
-import string
 
 from core.game_state import (
     BankAccount,
@@ -163,8 +162,12 @@ def transfer_funds(
 
 def open_account(state: GameState, bank_ip: str) -> dict:
     """Open a new bank account at the specified bank."""
-    rng = random.Random()
-    acct_num = "".join(rng.choices(string.digits, k=8))
+    from core.number_generator import generate_bank_account_number
+
+    # Uplink account numbers are unpadded integers from a per-bank allocator
+    # (bankcomputer.cpp:17-45); store as str because BankAccount.account_number is
+    # compared against transaction records elsewhere.
+    acct_num = str(generate_bank_account_number())
 
     account = BankAccount(
         id=state.next_account_id,
