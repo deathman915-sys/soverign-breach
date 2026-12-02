@@ -38,8 +38,10 @@ def ensure_world_exists():
     if not engine.state.computers:
         log.info("OS: World empty, generating canonical nodes...")
         generate_world(engine.state)
-        # Ensure player knows core nodes
-        for ip in [C.IP_INTERNIC, C.IP_UPLINK_PUBLIC, C.IP_UPLINK_INTERNAL]:
+        # Ensure player knows core nodes. The world generator already seeds the
+        # canonical public nodes; only add what it left out. (These names are read
+        # from core.constants so a rename can never crash the first get_game_state.)
+        for ip in [C.IP_INTERNIC, C.IP_UPLINKPUBLICACCESSSERVER, C.IP_UPLINKINTERNALSERVICES]:
             if ip not in engine.state.player.known_ips:
                 engine.state.player.known_ips.append(ip)
         persistence.save_profile(engine.state)

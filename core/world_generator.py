@@ -26,9 +26,13 @@ from core.game_state import (
 from core.name_generator import generate_company_name, generate_ip, generate_name
 
 
-def generate_world(state: GameState):
-    """Generate the initial game world including all core servers."""
-    rng = random.Random()
+def generate_world(state: GameState, rng: random.Random | None = None):
+    """Generate the initial game world including all core servers.
+
+    ``rng`` is injectable so tests can pin a seed; the live game passes nothing
+    and gets the system entropy ``Random()`` it has always used.
+    """
+    rng = rng or random.Random()
     state.computers.clear()
     state.player.known_ips.clear()
     state.world.companies.clear()
@@ -277,6 +281,24 @@ def _create_person_records(
         state.computers[C.IP_CENTRALMEDICALDATABASE].recordbank.append(med_rec)
 
 
+def _unique_company_name(state: GameState, rng: random.Random) -> str:
+    """Draw a company name not already used by any company or server owner.
+
+    Names are the identity key for companies (servers only store
+    ``company_name``), so a duplicate would silently bind one company's servers
+    to another company's record, type and security profile.
+    """
+    taken = {c.name for c in state.world.companies}
+    taken.update(comp.company_name for comp in state.computers.values() if comp.company_name)
+    base = generate_company_name(rng)
+    name = base
+    n = 2
+    while name in taken:
+        name = f"{base} {n}"
+        n += 1
+    return name
+
+
 def _generate_corporate_network(state: GameState, rng: random.Random):
     TECH_HUBS = [
         {"lon": (-125, -70), "lat": (30, 50)},
@@ -288,7 +310,7 @@ def _generate_corporate_network(state: GameState, rng: random.Random):
     ]
 
     for i in range(11):  # 11 to satisfy > 10 in test
-        comp_name = generate_company_name(rng)
+        comp_name = _unique_company_name(state, rng)
         hub = rng.choice(TECH_HUBS)
         x_base, y_base = rng.randint(*hub["lon"]), rng.randint(*hub["lat"])
 

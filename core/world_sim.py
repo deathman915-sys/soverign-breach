@@ -36,6 +36,7 @@ class WorldSimulator:
 
     def __init__(self) -> None:
         self._pending_restores: list[tuple[int, str]] = []  # (restore_tick, region)
+        self._last_merger_event: dict = {}
 
     # ------------------------------------------------------------------
     # Main tick entry
@@ -121,50 +122,69 @@ class WorldSimulator:
     # ------------------------------------------------------------------
     # World Events (Mergers, Breaches)
     # ------------------------------------------------------------------
-    def _tick_world_events(self, state: GameState) -> list[dict]:
+    def _tick_world_events(self, state: GameState, rng: random.Random | None = None) -> list[dict]:
         """Generate world-altering events independent of the player."""
+        r = rng or random
         events = []
 
         # 1. Corporate Merger (0.5% chance per world tick cycle)
-        if random.random() < 0.005:
-            if len(state.world.companies) >= 2:
-                # Pick two companies to merge
-                c1, c2 = random.sample(state.world.companies, 2)
-                # Keep names for logging
-                old_name = c1.name
-                new_name = f"{c1.name}-{c2.name} Group"
-
-                # Update Company State
-                c1.name = new_name
-                # Remove second company
-                state.world.companies = [c for c in state.world.companies if c.name != c2.name]
-
-                # Update all servers belonging to either company
-                affected_count = 0
-                for comp in state.computers.values():
-                    if comp.company_name == old_name or comp.company_name == c2.name:
-                        comp.company_name = new_name
-                        affected_count += 1
-
-                from core.news_engine import add_news
-                news = add_news(state, "corporate_merger", company_a=old_name, company_b=c2.name, new_name=new_name)
-                events.append({
-                    "type": "corporate_merger",
-                    "headline": news.headline if news else f"{old_name} and {c2.name} merge",
-                    "affected_servers": affected_count
-                })
+        if r.random() < 0.005 and self._try_corporate_merger(state, r):
+            events.append(self._last_merger_event)
 
         # 2. Ambient Breaches (NPC driven)
-        if random.random() < 0.02:
-            target_ip = random.choice(list(state.computers.keys()))
+        if r.random() < 0.02:
+            target_ip = r.choice(list(state.computers.keys()))
             comp = state.computers[target_ip]
-            if comp.computer_type != 4: # Don't report breaches on the gateway
+            if comp.computer_type != 4:  # Don't report breaches on the gateway
                 from core.news_engine import add_news
                 news = add_news(state, "company_hack", company_name=comp.company_name)
                 if news:
                     events.append({"type": "news", "headline": news.headline})
 
         return events
+
+    def _try_corporate_merger(
+        self,
+        state: GameState,
+        rng: random.Random | None = None,
+        pair: tuple | None = None,
+    ) -> bool:
+        """Merge two companies and rewrite every server that belonged to either.
+
+        Identity rule: a ``Company.name`` must stay unique in ``state.world.companies``
+        because servers reference their owner by name only. The merged name is therefore
+        checked against the survivor set and suffixed if it would collide.
+        """
+        r = rng or random
+        if len(state.world.companies) < 2:
+            return False
+
+        c1, c2 = pair if pair is not None else r.sample(state.world.companies, 2)
+        old_name = c1.name
+        merged_name = f"{c1.name}-{c2.name} Group"
+
+        survivors = {c.name for c in state.world.companies if c is not c2 and c is not c1}
+        new_name = merged_name
+        while new_name in survivors:
+            new_name = f"{merged_name} II"
+
+        c1.name = new_name
+        state.world.companies = [c for c in state.world.companies if c is not c2]
+
+        affected_count = 0
+        for comp in state.computers.values():
+            if comp.company_name in (old_name, c2.name):
+                comp.company_name = new_name
+                affected_count += 1
+
+        from core.news_engine import add_news
+        news = add_news(state, "corporate_merger", company_a=old_name, company_b=c2.name, new_name=new_name)
+        self._last_merger_event = {
+            "type": "corporate_merger",
+            "headline": news.headline if news else f"{old_name} and {c2.name} merge",
+            "affected_servers": affected_count,
+        }
+        return True
 
     # ------------------------------------------------------------------
     # Computer Maintenance (Internal AI)
