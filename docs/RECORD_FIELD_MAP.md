@@ -40,10 +40,13 @@ of the four databases:
 
 | Database | Screen | Fields written | Evidence |
 |---|---|---|---|
-| Social Security (`10.0.3.1`) | 21 | `Social Security`, `Marital Status`, `Personal Status` | `world_generator.py:218-220` |
-| Global Criminal (`10.0.2.1`) | 16 | `Convictions` (newline-joined list, else `"None"`) | `world_generator.py:242` |
-| Academic (`10.0.1.1`) | 18 | `IQ`, `College`, `University`, `Other` | `world_generator.py:256-259` |
-| Central Medical (`10.0.4.1`) | 38 | `Allergies`, `Health Status` | `world_generator.py:275-276` |
+| Social Security (`10.0.3.1`) | 21 | `D.O.B`, `Social Security`, `Marital Status`, `Personal Status` | `world_generator.py:214-221` |
+| Global Criminal (`10.0.2.1`) | 16 | `Convictions` (newline-joined list, else `"None"`) | `world_generator.py:240-243` |
+| Academic (`10.0.1.1`) | 18 | `IQ`, `College`, `University`, `Other` | `world_generator.py:253-260` |
+| Central Medical (`10.0.4.1`) | 38 | `Blood Type`, `Allergies`, `Health Status` | `world_generator.py:271-277` |
+
+*(Correction 2026-12-02: the first revision of this table omitted `D.O.B` and `Blood Type`;
+caught by the independent UI parity audit, `docs/RECORD_UI_PARITY.md` §5.)*
 
 Note every record is stored under a `Record.name` (the person's name) — SB's equivalent of Uplink's
 `Name` field — so any query port must treat `name` as the `Name` field rather than duplicating it

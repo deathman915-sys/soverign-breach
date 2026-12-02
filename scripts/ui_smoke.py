@@ -354,6 +354,11 @@ def main() -> int:
         }
         const fs = (rs.server && rs.server.screens || []).filter(s => s.screen_type !== undefined);
         log('screen_types', fs.map(s => s.screen_type));
+        // Paint the panel before the DOM phase reads it: the view module reads its
+        // own currentRemoteIp, not the backend connection (see the record lane's note).
+        currentRemoteIp = internic.ip;
+        try { await window.refreshRemote(); } catch (e) { log('refresh_failed', String(e)); }
+        await new Promise(r => setTimeout(r, 600));
         window.__smoke_chain.done = true;
       })().catch(e => { window.__smoke_chain.error = String(e); window.__smoke_chain.done = true; });
       return 'started';
@@ -362,11 +367,22 @@ def main() -> int:
     phase("connect_and_screens", lambda: (cdp.eval(CHAIN_JS), wait_marker("__smoke_chain", 60))[1])
     cdp.shot(os.path.join(args.out_dir, "04_after_connect.png"))
 
+    # NOTE: the live remote panel is `#remote-content` (os.js refreshRemote). An
+    # earlier version of this phase measured `#remote-view`, which only exists in
+    # web/js/main.js — a module index.html never loads — so it reported 0 no matter
+    # what rendered. A green zero is the worst kind of evidence: measure the panel
+    # the game actually paints into.
     phase("remote_view_dom", lambda: cdp.eval(
-        """({
-            remote_view_children: (document.getElementById('remote-view')||{children:{}}).children.length,
-            remote_text: ((document.getElementById('remote-view')||{}).innerText || '').slice(0, 600)
-        })"""))
+        """(() => {
+            const el = document.getElementById('remote-content');
+            const view = document.getElementById('remote-view');
+            return {
+                content_present: !!el,
+                content_children: el ? el.children.length : -1,
+                content_text: (el ? el.innerText : '').slice(0, 600),
+                legacy_view_present: !!view
+            };
+        })()"""))
 
     phase("ui_render_errors", lambda: cdp.eval(
         """(() => {

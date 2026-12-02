@@ -20,6 +20,7 @@ import random as _random
 from core import constants as C
 from core import finance_engine
 from core.game_state import (
+    AccessLog,
     Computer,
     GameState,
     NodeType,
@@ -723,6 +724,19 @@ def _complete_dictionary_hacker(state: GameState, task: RunningTask, td: dict) -
 
 
 def _complete_log_modifier(state: GameState, task: RunningTask, td: dict) -> None:
+    """Finish a Log_Modifier run (Uplink ``logmodifier.cpp``).
+
+    Three behaviours are ported from the C++ here:
+
+    * LOG TYPE — ``log->SetTYPE(logtype)`` (logmodifier.cpp:436).
+    * CREATE MODE — writing into an empty slot creates a new entry
+      (LOGMODIFIER_STATUS_CREATING, logmodifier.cpp:467+). The old code silently did
+      nothing when the index was absent or out of range.
+    * DETECTABILITY — governed by ``C.LOG_MODIFIER_UNDETECTABLE``. The C++ mirrors the
+      edited log into ``internallogs`` so the framing leaves no trace
+      (logmodifier.cpp:448-458); SB's shipped behaviour instead raises suspicion.
+      See the constant's comment for why the default preserves the current balance.
+    """
     computer = state.computers.get(task.target_ip)
     if computer is None:
         return
@@ -730,19 +744,69 @@ def _complete_log_modifier(state: GameState, task: RunningTask, td: dict) -> Non
     log_index = td.get("log_index")
     new_from_ip = td.get("new_from_ip")
     new_subject = td.get("new_subject")
+    new_log_type = td.get("new_log_type")
+    undetectable = getattr(C, "LOG_MODIFIER_UNDETECTABLE", False)
 
-    if (
-        log_index is not None
-        and isinstance(log_index, int)
-        and 0 <= log_index < len(computer.logs)
-    ):
+    if isinstance(log_index, int) and 0 <= log_index < len(computer.logs):
         target_log = computer.logs[log_index]
         if new_from_ip:
             target_log.from_ip = new_from_ip
         if new_subject:
             target_log.subject = new_subject
-        # Framing is suspicious
-        target_log.suspicion_level = max(target_log.suspicion_level, 1)
+        if isinstance(new_log_type, int):
+            target_log.log_type = new_log_type
+
+        if undetectable:
+            # Uplink parity: the edit is invisible to forensics because the internal
+            # log records the framed story, not the truth.
+            _mirror_into_internal_logs(computer, target_log, log_index)
+        else:
+            # Framing is suspicious (SB's design): forensic tools can surface it.
+            target_log.suspicion_level = max(target_log.suspicion_level, 1)
+        return
+
+    # CREATE MODE: a fresh entry needs a source IP — without one there is nothing to
+    # attribute and fabricating an empty log would be a silent data defect.
+    if not new_from_ip:
+        return
+
+    created = AccessLog(
+        log_time=state.clock.game_date if hasattr(state.clock, "game_date") else "",
+        from_ip=new_from_ip,
+        subject=new_subject or "ConnectionOpened",
+        log_type=new_log_type if isinstance(new_log_type, int) else 0,
+        tick_created=state.clock.tick_count,
+    )
+    computer.add_log(created)
+
+    if undetectable:
+        _mirror_into_internal_logs(computer, created, len(computer.logs) - 1)
+    else:
+        created.suspicion_level = max(created.suspicion_level, 1)
+
+
+def _mirror_into_internal_logs(computer, log: AccessLog, index: int) -> None:
+    """Copy ``log`` into ``computer.internal_logs`` at ``index`` (Uplink parity).
+
+    ``logmodifier.cpp:450-458`` overwrites the internal entry at the same index when it
+    exists and appends a copy otherwise. The internal log is the forensic ground truth
+    in SB (see the ghost-log system), so mirroring is what makes a frame undetectable.
+    """
+    internal = getattr(computer, "internal_logs", None)
+    if internal is None:
+        return
+    mirror = AccessLog(
+        log_time=log.log_time,
+        from_ip=log.from_ip,
+        from_name=log.from_name,
+        subject=log.subject,
+        log_type=log.log_type,
+        tick_created=log.tick_created,
+    )
+    if 0 <= index < len(internal):
+        internal[index] = mirror
+    else:
+        internal.append(mirror)
 
 
 # ======================================================================

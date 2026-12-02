@@ -1,19 +1,28 @@
 /* 
  * Sovereign Breach (Onlink-Clone) 
  * High-Fidelity UI System (Phase 27)
+ *
+ * PALETTE AUTHORITY — this :root block is the ONLY place the palette is defined.
+ * Until 2026-12-02 web/index.html carried a second inline :root AFTER this file's
+ * <link>, so the inline copy silently won for every shared key (--cyan was
+ * #66ccff on screen while this file said #00aaff). Editing this block alone was a
+ * no-op, which would have made any UI restyle look "not applied". The values here
+ * are the ones that were actually rendering; tests/test_web_assets_offline.py now
+ * fails if a second palette definition appears anywhere.
  */
 
 :root {
     --bg-dark: #000408;
     --win-bg: rgba(0, 10, 20, 0.9);
-    --cyan: #00aaff;
-    --p-blue: #0044bb;
-    --d-blue: #001133;
-    --green: #00ff66;
-    --red: #ff3300;
+    --cyan: #66ccff;
+    --p-blue: #0000ff;
+    --b-blue: #00aaff;
+    --d-blue: #000044;
+    --green: #00ff00;
+    --red: #ff3333;
     --orange: #ffaa00;
     --yellow: #ffff00;
-    --text-dim: #88aacc;
+    --text-dim: #999999;
     --border: #112244;
 }
 

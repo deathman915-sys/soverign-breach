@@ -51,6 +51,18 @@ TICKSREQUIRED_DICTIONARYHACKER = 0.2  # ticks per word
 TICKSREQUIRED_LOGDELETER = 60
 TICKSREQUIRED_LOGUNDELETER = 60
 TICKSREQUIRED_LOGMODIFIER = 50
+
+# Log Modifier detectability.
+# Uplink's LogModifier is explicitly designed to be undetectable: when the edit
+# completes it copies the result into the server's internal log
+# (logmodifier.cpp:448-458, "This should be undetectable - so copy the result into
+# internal logs"). Sovereign Breach instead flags the framed entry with
+# suspicion_level >= 1 (core/task_engine.py::_complete_log_modifier), which makes
+# the tool strictly weaker than Uplink's and interacts with SB's forensic ghost-log
+# system (Decypher / Log_UnDeleter reveal ghost logs). Flipping this to True ports
+# Uplink's exact behaviour: no suspicion is raised and the internal log is mirrored.
+# Left False so the shipped game balance does not change without an explicit call.
+LOG_MODIFIER_UNDETECTABLE = False
 TICKSREQUIRED_ANALYSEPROXY = 50
 TICKSREQUIRED_DISABLEPROXY = 100
 TICKSREQUIRED_ANALYSEFIREWALL = 40

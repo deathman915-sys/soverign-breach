@@ -94,3 +94,30 @@ class TestLocalBasemap:
         js = _read("js/os.js")
         assert "s.recordbank" in js, "client does not read recordbank from the screen payload"
         assert "window._recordData = s.recordbank" in js
+
+
+class TestPaletteHasOneAuthority:
+    """Measured 2026-12-02: index.html carried an inline :root AFTER the stylesheet
+    <link>, so it silently overrode web/css/style.css for every shared key
+    (--cyan was #66ccff on screen while the file said #00aaff). Editing the stylesheet
+    alone was a no-op — the classic "why did my restyle not apply?" trap."""
+
+    PALETTE_KEYS = ["--cyan", "--p-blue", "--d-blue", "--green", "--red", "--text-dim"]
+
+    def test_only_stylesheet_defines_the_palette(self):
+        html = _read("index.html")
+        for key in self.PALETTE_KEYS:
+            rounds = re.findall(rf"{re.escape(key)}\s*:", html)
+            assert rounds == [], f"index.html re-declares {key}; palette must live in style.css only"
+
+    def test_stylesheet_declares_every_palette_key(self):
+        css = _read("css/style.css")
+        for key in self.PALETTE_KEYS:
+            assert re.search(rf"{re.escape(key)}\s*:", css), f"style.css is missing {key}"
+
+    def test_stylesheet_is_linked_before_any_inline_style(self):
+        html = _read("index.html")
+        link_at = html.find('href="css/style.css"')
+        style_at = html.find("<style")
+        assert link_at != -1 and style_at != -1
+        assert link_at < style_at, "an inline <style> precedes the stylesheet link and can win the cascade"

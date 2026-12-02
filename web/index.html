@@ -9,12 +9,9 @@
     <script type="text/javascript" src="/eel.js"></script>
     <link rel="stylesheet" href="css/style.css">
     <style>
-        :root {
-            --p-blue: #0000ff; --b-blue: #00aaff; --d-blue: #000044;
-            --cyan: #66ccff; --green: #00ff00; --red: #ff3333;
-            --orange: #ffaa00; --yellow: #ffff00;
-            --text-dim: #999999;
-        }
+        /* Palette lives in exactly one place: web/css/style.css :root.
+           Do not re-declare custom properties here — an inline :root after the
+           stylesheet <link> silently overrides it for every shared key. */
         body {
             margin: 0; background: #000; color: #fff;
             font-family: 'Consolas', monospace; overflow: hidden;
