@@ -16,7 +16,8 @@ let bouncePolyline = null;
 let mapSelectedNode = null;
 let dragTarget = null, dragOffX = 0, dragOffY = 0;
 let audioCtx = null;
-let borderLayer = null; // Phase 23: GeoJSON borders
+let borderLayer = null; // GeoJSON coastline basemap layer
+let geoBasemap = null; // Cached countries.geojson FeatureCollection (fetched once)
 let activeNPCLines = []; // Phase 23: Visible blips
 
 function setBackground(src) {
@@ -671,10 +672,28 @@ async function initMapApp(data) {
         });
         resizeObserver.observe(container);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { 
-            noWrap: true, // RESTORE SINGULARITY: No horizontal world repeats
-            bounds: [[-85, -180], [85, 180]]
-        }).addTo(mapInstance);
+        // Basemap: local GeoJSON coastlines (web/countries.geojson, 257 KB).
+        // Replaces the CARTO raster tile layer, which needed network access and
+        // rendered "API KEY REQUIRED" placeholder tiles whenever it was blocked
+        // (CDN unreachable, referrer policy, offline play). Leaflet is vendored
+        // under web/vendor/leaflet, so the map now issues zero external requests.
+        if (!geoBasemap) {
+            try {
+                const res = await fetch('countries.geojson');
+                geoBasemap = res.ok ? await res.json() : null;
+                if (!geoBasemap) console.warn('OS: basemap fetch failed, status ' + res.status);
+            } catch (e) {
+                console.warn('OS: basemap unavailable', e);
+                geoBasemap = null;
+            }
+        }
+        if (borderLayer) { mapInstance.removeLayer(borderLayer); borderLayer = null; }
+        if (geoBasemap) {
+            borderLayer = L.geoJSON(geoBasemap, {
+                style: { color: '#0b3a5c', weight: 0.6, opacity: 0.9, fillColor: '#04080d', fillOpacity: 1 },
+                interactive: false
+            }).addTo(mapInstance);
+        }
         
         lastMapNodes.forEach(n => {
             if (!n.x || !n.y) return;
@@ -706,7 +725,7 @@ async function refreshRemote() {
         document.getElementById('srv-name').textContent = data.server.name; document.getElementById('srv-ip').textContent = data.server.ip;
         const sec = data.server.security; ['proxy','firewall','monitor','encrypter'].forEach(s => updateSecurityStackBar(s, sec[s]));
         const trace = document.getElementById('trace-indicator-remote'); if (trace) { if (data.trace_active) { trace.classList.remove('hidden'); document.getElementById('trace-fill-remote').style.width = data.trace_progress + '%'; } else trace.classList.add('hidden'); }
-        const s = data.current_screen; if (s) { if (s.html) content.innerHTML = s.html; else switch(s.type) { case 'menu': renderMenuScreen(content, s); break; case 'file_server': renderFileServerScreen(content, s); break; case 'logs': renderLogScreen(content, s); break; case 'bbs': renderBBSScreen(content, s); break; case 'links': renderLinksScreen(content, s); break; case 'academic': renderRecordScreen(content, s, "ACADEMIC", "cyan"); break; case 'criminal': renderRecordScreen(content, s, "CRIMINAL", "red"); break; case 'social_security': renderRecordScreen(content, s, "SOCSEC", "green"); break; case 'medical': renderRecordScreen(content, s, "MEDICAL", "orange"); break; case 'password': renderPasswordScreen(content, s); break; case 'console': renderConsoleScreen(content, s); break; } }
+        const s = data.current_screen; if (s) { if (s.recordbank) { window._recordData = s.recordbank; } if (s.html) content.innerHTML = s.html; else switch(s.type) { case 'menu': renderMenuScreen(content, s); break; case 'file_server': renderFileServerScreen(content, s); break; case 'logs': renderLogScreen(content, s); break; case 'bbs': renderBBSScreen(content, s); break; case 'links': renderLinksScreen(content, s); break; case 'academic': renderRecordScreen(content, s, "ACADEMIC", "cyan"); break; case 'criminal': renderRecordScreen(content, s, "CRIMINAL", "red"); break; case 'social_security': renderRecordScreen(content, s, "SOCSEC", "green"); break; case 'medical': renderRecordScreen(content, s, "MEDICAL", "orange"); break; case 'password': renderPasswordScreen(content, s); break; case 'console': renderConsoleScreen(content, s); break; } }
     } catch (e) { console.error("OS: refreshRemote failure", e); }
 }
 
@@ -808,6 +827,26 @@ function renderRecordScreen(el, s, title, theme) {
         </div>`; 
 }
 
+// Deterministic local identicon for a record's dossier photo.
+// Replaces https://i.pravatar.cc/150?u=..., which required network access and
+// rendered a broken-image box whenever the CDN was blocked. Same name always
+// yields the same face, so a record looks stable across sessions.
+function recordIdenticon(name) {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    const cells = [];
+    for (let y = 0; y < 5; y++) {
+        for (let x = 0; x < 3; x++) {
+            h = (h * 1103515245 + 12345) >>> 0;
+            if ((h >>> 16) & 1) { cells.push([x, y]); if (x !== 2) cells.push([4 - x, y]); }
+        }
+    }
+    const rects = cells.map(([x, y]) => `<rect x="${x * 20 + 10}" y="${y * 20 + 10}" width="18" height="18"/>`).join('');
+    const hue = 190 + (h % 45); // cyan..blue family, matches the terminal palette
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#04080d"/><g fill="hsl(${hue},85%,55%)" opacity="0.85">${rects}</g></svg>`;
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
 function viewRecord(idx, theme) {
     const records = window._recordData || [], r = records[idx], detail = document.getElementById('record-detail'); 
     if (!r || !detail) return;
@@ -820,7 +859,7 @@ function viewRecord(idx, theme) {
     detail.innerHTML = `
         <div style="display:flex; gap:20px; border-bottom:1px solid #222; padding-bottom:20px; margin-bottom:20px;">
             <div style="width:120px; height:140px; border:2px solid var(--${theme}); background:#000; overflow:hidden; box-shadow:0 0 15px rgba(0,0,0,0.5);">
-                <img src="https://i.pravatar.cc/150?u=${r.name}" style="width:100%; height:100%; object-fit:cover; filter:grayscale(100%) contrast(120%);" />
+                <img src="${recordIdenticon(r.name)}" alt="" style="width:100%; height:100%; object-fit:cover; filter:contrast(115%);" />
             </div>
             <div style="flex:1;">
                 <div style="color:var(--${theme}); font-size:18px; font-weight:bold; letter-spacing:1px;">${r.name.toUpperCase()}</div>

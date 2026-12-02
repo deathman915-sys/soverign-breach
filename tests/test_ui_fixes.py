@@ -62,20 +62,29 @@ class TestStartMenu:
 
 
 # ======================================================================
-# Map NoWrap
+# Map singularity (no horizontal world repeats)
 # ======================================================================
 class TestMapNoWrap:
-    def test_os_js_has_nowrap(self):
+    def test_map_does_not_use_a_wrapping_tile_layer(self):
+        """The singularity invariant, expressed structurally.
+
+        The map used to be a raster tile layer configured with ``noWrap: true``.
+        It now draws the vendored ``countries.geojson`` as a vector layer, which
+        cannot repeat horizontally at all — so the property holds a stronger
+        form than the old option did. Asserting the literal ``noWrap`` token
+        would have re-blessed a mechanism the map no longer uses.
+        """
         js_path = os.path.join(os.path.dirname(__file__), "..", "web", "js", "os.js")
         with open(js_path, "r") as f:
             content = f.read()
-        assert "noWrap" in content or "worldCopyClick" in content
+        assert "tileLayer(" not in content, "a raster tile layer (which can wrap) was reintroduced"
+        assert "L.geoJSON(" in content, "map does not render the GeoJSON basemap"
 
     def test_os_js_has_bounds(self):
         js_path = os.path.join(os.path.dirname(__file__), "..", "web", "js", "os.js")
         with open(js_path, "r") as f:
             content = f.read()
-        assert "bounds" in content or "maxBounds" in content
+        assert "maxBounds" in content, "map view is no longer clamped to the world box"
 
 
 # ======================================================================

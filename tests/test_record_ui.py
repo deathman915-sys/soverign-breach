@@ -96,11 +96,24 @@ class TestRecordScreenRenderers:
         assert 'onclick="viewRecord(1' in data["html"]
 
     def test_record_screen_has_record_data_script(self, rc):
-        """HTML should include window._recordData for JS access."""
+        """The record list must travel in the PAYLOAD, not in injected markup.
+
+        Regression (2026-12-02): the screen HTML used to end with
+        ``<script>window._recordData = ...</script>``. The client injects that
+        HTML with ``innerHTML``, which never executes injected scripts, so
+        ``window._recordData`` stayed empty and clicking any of the 76 record
+        rows did nothing. The contract that actually reaches the browser is the
+        ``recordbank`` field of the screen payload.
+        """
         comp = rc.state.computers["10.0.1.1"]
         data = rc._render_academic_screen(comp)
-        assert 'window._recordData' in data["html"]
-        assert '"John Doe"' in data["html"]
+        assert "recordbank" in data, "payload must carry recordbank"
+        names = [r["name"] for r in data["recordbank"]]
+        assert "John Doe" in names
+        assert "window._recordData" not in data["html"], (
+            "HTML must not hand data to the client via an injected <script>; "
+            "innerHTML never runs it"
+        )
 
     def test_record_screen_empty_records(self, rc):
         """Screen with no records should show 'No records found'."""
@@ -119,7 +132,7 @@ class TestRecordScreenHTMLBuilder:
         html = ScreenHTMLBuilder.build_record_screen_html("Test Records", records, "cyan")
         assert "Test User" in html
         assert "viewRecord" in html
-        assert "window._recordData" in html
+        assert "window._recordData" not in html
 
     def test_build_record_screen_empty(self):
         """Builder should handle empty record list."""

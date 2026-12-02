@@ -430,9 +430,11 @@ class ScreenHTMLBuilder:
             '<div id="record-detail" style="padding:10px; color:#444;">SELECT A RECORD</div>'
         )
 
-        # Serialize records for JS access
-        records_json = json.dumps(records)
-
+        # NOTE: the record list is handed to the client through the payload's
+        # ``recordbank`` field, NOT through a `<script>` tag in this HTML. The
+        # client injects this markup with innerHTML, which never executes
+        # injected scripts, so a script-based hand-off silently left
+        # window._recordData empty and made every record row unclickable.
         return (
             f'<div style="padding:15px; height:100%; display:flex; flex-direction:column;">'
             f'<div style="color:var(--cyan); font-weight:bold; font-size:14px; margin-bottom:15px;">'
@@ -442,7 +444,6 @@ class ScreenHTMLBuilder:
             f'{list_items}</div>'
             f'<div style="overflow-y:auto;">{detail_placeholder}</div>'
             f'</div></div>'
-            f'<script>window._recordData = {records_json};</script>'
         )
 
     @staticmethod

@@ -1,0 +1,96 @@
+"""Offline-asset contract for the web UI.
+
+Measured defect (2026-12-02, headless UI smoke): the world map depended on three
+external services — Leaflet from unpkg, CARTO raster tiles, and pravatar avatars.
+With any of them blocked (offline play, CORS, referrer policy) the map rendered
+literal "API KEY REQUIRED" placeholder tiles and the record dossier showed a
+broken-image box. The fix vendors Leaflet under ``web/vendor/leaflet`` and draws
+the basemap from the repo's own ``web/countries.geojson`` (which existed but was
+never referenced) plus a deterministic local identicon.
+
+These tests are a *static* gate: they fail if a future edit reintroduces a
+network dependency into the shell. They do not prove rendering — the headless
+CDP rig (``scripts/ui_smoke.py``) covers that.
+"""
+
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
+
+# Third-party hosts we deliberately no longer depend on.
+BANNED_HOSTS = ["unpkg.com", "basemaps.cartocdn.com", "pravatar.cc", "cdn.jsdelivr.net", "cdnjs.cloudflare.com"]
+
+
+def _read(rel: str) -> str:
+    with open(os.path.join(WEB, rel), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class TestShellIsSelfContained:
+    def test_index_html_has_no_external_script_or_stylesheet(self):
+        html = _read("index.html")
+        external = re.findall(r'(?:src|href)\s*=\s*["\'](https?://[^"\']+)', html, re.IGNORECASE)
+        assert external == [], f"index.html still loads remote assets: {external}"
+
+    def test_index_html_uses_vendored_leaflet(self):
+        html = _read("index.html")
+        assert "vendor/leaflet/leaflet.js" in html
+        assert "vendor/leaflet/leaflet.css" in html
+
+    def test_no_banned_hosts_anywhere_in_shell_assets(self):
+        offenders = []
+        for root, _dirs, files in os.walk(WEB):
+            if os.sep + "vendor" + os.sep in root + os.sep:
+                continue
+            for name in files:
+                if not name.endswith((".js", ".html", ".css")):
+                    continue
+                path = os.path.join(root, name)
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    body = fh.read()
+                for host in BANNED_HOSTS:
+                    # Ignore plain comment mentions (documented history).
+                    for line in body.splitlines():
+                        if host in line and not line.strip().startswith(("//", "*", "/*", "<!--")):
+                            offenders.append((os.path.relpath(path, WEB), host))
+        assert offenders == [], f"remote asset hosts still live in client code: {offenders}"
+
+
+class TestVendoredLeaflet:
+    def test_leaflet_bundle_is_present_and_complete(self):
+        js = os.path.join(WEB, "vendor", "leaflet", "leaflet.js")
+        css = os.path.join(WEB, "vendor", "leaflet", "leaflet.css")
+        assert os.path.getsize(js) > 100_000, "leaflet.js looks truncated"
+        assert os.path.getsize(css) > 10_000, "leaflet.css looks truncated"
+        with open(js, encoding="utf-8", errors="replace") as fh:
+            assert "leaflet" in fh.read(4000).lower()
+
+
+class TestLocalBasemap:
+    def test_countries_geojson_is_a_usable_feature_collection(self):
+        with open(os.path.join(WEB, "countries.geojson"), encoding="utf-8") as fh:
+            geo = json.load(fh)
+        assert geo["type"] == "FeatureCollection"
+        assert len(geo["features"]) >= 150, f"basemap has only {len(geo['features'])} features"
+
+    def test_map_uses_the_local_geojson_not_a_tile_server(self):
+        js = _read("js/os.js")
+        assert "countries.geojson" in js, "map no longer loads the local basemap"
+        assert "tileLayer(" not in js, "map reintroduced a raster tile layer"
+        assert "L.geoJSON(" in js, "map does not render the GeoJSON basemap"
+
+    def test_record_dossier_uses_a_local_identicon(self):
+        js = _read("js/os.js")
+        assert "function recordIdenticon" in js
+        assert "data:image/svg+xml" in js, "identicon is not a self-contained data URI"
+
+    def test_record_data_reaches_the_client_via_the_payload(self):
+        """innerHTML never executes injected <script>, so the payload is the only path."""
+        js = _read("js/os.js")
+        assert "s.recordbank" in js, "client does not read recordbank from the screen payload"
+        assert "window._recordData = s.recordbank" in js
