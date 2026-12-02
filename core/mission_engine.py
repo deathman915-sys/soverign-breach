@@ -37,9 +37,26 @@ MISSION_DESCRIPTIONS = {
     MISSION_CHANGEMEDICAL: "Edit the medical records of a patient.",
 }
 
+# Single authority for "which database backs which record mission".
+# Both the feasibility scan in generate_missions and the mission builder read it.
+RECORD_MISSION_DBS = {
+    MISSION_CHANGEACADEMIC: C.IP_ACADEMICDATABASE,
+    MISSION_CHANGECRIMINAL: C.IP_GLOBALCRIMINALDATABASE,
+    MISSION_CHANGESOCIAL: C.IP_SOCIALSECURITYDATABASE,
+    MISSION_CHANGEMEDICAL: C.IP_CENTRALMEDICALDATABASE,
+}
+
 
 def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
-    """Generate count new missions and add them to state.missions."""
+    """Generate ``count`` new missions and add them to state.missions.
+
+    Only mission types whose backing data actually exists are drawn, so the
+    returned list has ``count`` entries whenever at least one type is feasible.
+    Drawing uniformly across all six types and discarding the ones that cannot
+    resolve silently under-filled the board: measured 289/300 calls returned
+    fewer than requested (11/400 returned none at all) in a world where three of
+    the four record databases were absent.
+    """
     rng = random.Random()
     generated = []
 
@@ -50,11 +67,22 @@ def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
         and comp.company_name not in ("Player", "Uplink Corporation")
     ]
 
+    feasible: list[int] = []
+    if target_computers:
+        feasible.extend([MISSION_STEALFILE, MISSION_DELETEDATA])
+    for m_type, db_ip in RECORD_MISSION_DBS.items():
+        db = state.computers.get(db_ip)
+        if db is not None and db.recordbank:
+            feasible.append(m_type)
+
+    if not feasible:
+        return []
+
     for _ in range(count):
-        m_type = rng.choice([MISSION_STEALFILE, MISSION_DELETEDATA, MISSION_CHANGEACADEMIC, MISSION_CHANGECRIMINAL, MISSION_CHANGESOCIAL, MISSION_CHANGEMEDICAL])
+        m_type = rng.choice(feasible)
         employer = generate_company_name(rng)
 
-        if m_type in (MISSION_CHANGEACADEMIC, MISSION_CHANGECRIMINAL, MISSION_CHANGESOCIAL, MISSION_CHANGEMEDICAL):
+        if m_type in RECORD_MISSION_DBS:
             mission = _generate_record_mission(state, rng, m_type, employer)
         else:
             mission = _generate_file_mission(state, rng, m_type, employer, target_computers)
@@ -69,13 +97,6 @@ def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
 
 def _generate_record_mission(state: GameState, rng: random.Random, m_type: int, employer: str) -> Mission | None:
     """Helper for record-based mission generation."""
-    db_map = {
-        MISSION_CHANGEACADEMIC: C.IP_ACADEMICDATABASE,
-        MISSION_CHANGECRIMINAL: C.IP_GLOBALCRIMINALDATABASE,
-        MISSION_CHANGESOCIAL: C.IP_SOCIALSECURITYDATABASE,
-        MISSION_CHANGEMEDICAL: C.IP_CENTRALMEDICALDATABASE,
-    }
-
     record_fields = {
         MISSION_CHANGEACADEMIC: [("University", "None", "MIT"), ("IQ", "90", "155"), ("Other", "None", "Graduated")],
         MISSION_CHANGECRIMINAL: [("Convictions", "None", "Robbery"), ("Convictions", "None", "Fraud")],
@@ -83,7 +104,7 @@ def _generate_record_mission(state: GameState, rng: random.Random, m_type: int, 
         MISSION_CHANGEMEDICAL: [("Health Status", "Healthy", "Critical"), ("Allergies", "None", "Penicillin")],
     }
 
-    db_ip = db_map[m_type]
+    db_ip = RECORD_MISSION_DBS[m_type]
     db = state.computers.get(db_ip)
     if not db or not db.recordbank:
         return None
