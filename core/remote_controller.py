@@ -418,8 +418,16 @@ class ScreenHTMLBuilder:
                 f'<div style="color:#444; text-align:center;">No records found</div></div>'
             )
 
-        # Left panel: clickable record list
-        list_items = "".join(
+        # Left panel: filter box + clickable record list.
+        # Uplink gives each database a name-lookup screen (criminalscreen_interface.cpp:325-335,
+        # 380-442); SB has one generic list, so a client-side filter is the cheapest
+        # equivalent. filterRecordList() lives in web/js/os.js.
+        list_items = (
+            '<input id="record-filter" type="text" placeholder="Filter by name…" '
+            'oninput="filterRecordList(this.value)" '
+            'style="width:100%; box-sizing:border-box; margin-bottom:6px; background:#000; '
+            'border:1px solid #112244; color:#fff; padding:4px 6px; font-family:inherit; font-size:10px;" />'
+        ) + "".join(
             f'<div class="user-name record-entry" style="padding:4px 8px; border-bottom:1px solid #111; '
             f'cursor:pointer;" onclick="viewRecord({i}, \'{theme}\')">{escape(r["name"])}</div>'
             for i, r in enumerate(records)
@@ -546,35 +554,37 @@ class RemoteController:
         else:
             return self._render_company_info(comp)
 
-    def _render_academic_screen(self, comp) -> dict:
-        records = [
+    @staticmethod
+    def _sorted_record_payload(comp) -> list[dict]:
+        """Records in name order, as the payload the list and the dossier both use.
+
+        Uplink sorts a RecordBank by its sort field (recordbank.cpp:38-66); SB listed
+        records in insertion order, which put the player at row 1 of every database and
+        made a 76-entry bank hard to scan. Sorting HERE, once, keeps the list order and
+        the index that ``viewRecord`` receives in agreement.
+        """
+        return [
             {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
-            for r in comp.recordbank
+            for r in sorted(comp.recordbank, key=lambda rec: rec.name.lower())
         ]
+
+    def _render_academic_screen(self, comp) -> dict:
+        records = self._sorted_record_payload(comp)
         html = ScreenHTMLBuilder.build_record_screen_html("Academic Records", records, "cyan")
         return {"type": "academic", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_criminal_screen(self, comp) -> dict:
-        records = [
-            {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
-            for r in comp.recordbank
-        ]
+        records = self._sorted_record_payload(comp)
         html = ScreenHTMLBuilder.build_record_screen_html("Criminal Records", records, "red")
         return {"type": "criminal", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_social_security_screen(self, comp) -> dict:
-        records = [
-            {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
-            for r in comp.recordbank
-        ]
+        records = self._sorted_record_payload(comp)
         html = ScreenHTMLBuilder.build_record_screen_html("Social Security Records", records, "green")
         return {"type": "social_security", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_medical_screen(self, comp) -> dict:
-        records = [
-            {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
-            for r in comp.recordbank
-        ]
+        records = self._sorted_record_payload(comp)
         html = ScreenHTMLBuilder.build_record_screen_html("Medical Records", records, "orange")
         return {"type": "medical", "title": comp.name, "recordbank": records, "html": html}
 

@@ -845,6 +845,17 @@ function escAttr(value) {
     return escHtml(value).replace(/\\/g, '&#92;');
 }
 
+// Client-side filter for a record bank list (SB's stand-in for Uplink's per-database
+// name-lookup screens). Hides rows that do not match; keeps every row's original
+// viewRecord index intact.
+function filterRecordList(query) {
+    const needle = String(query || '').trim().toLowerCase();
+    document.querySelectorAll('#remote-content .record-entry').forEach(row => {
+        const hit = !needle || (row.textContent || '').toLowerCase().includes(needle);
+        row.style.display = hit ? '' : 'none';
+    });
+}
+
 function viewRecord(idx, theme) {
     const records = window._recordData || [], r = records[idx], detail = document.getElementById('record-detail'); 
     if (!r || !detail) return;

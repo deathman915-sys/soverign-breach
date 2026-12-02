@@ -4,6 +4,7 @@ Phase 2 of porting Uplink record systems.
 """
 
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -141,6 +142,38 @@ class TestRecordScreenRenderers:
             assert data.get("recordbank") is not None, (
                 f"{fn.__name__} must also ship recordbank so viewRecord can open a dossier"
             )
+
+
+class TestRecordListOrder:
+    """Uplink sorts a RecordBank by its sort field (recordbank.cpp:38-66); SB listed
+    records in insertion order, which put the player first in every database. The
+    payload is now sorted by name, and the list order must match the payload indexes
+    that viewRecord() receives — otherwise a click opens the wrong dossier."""
+
+    def _comp(self):
+        from core.game_state import Computer, NodeType, Record
+
+        comp = Computer(ip="10.0.0.77", name="Criminal DB", computer_type=NodeType.INTERNAL_SRV)
+        for name in ["Zoe Adams", "Bob Young", "Mike Carter"]:
+            comp.recordbank.append(Record(name=name, fields={"Convictions": "None"}))
+        return comp
+
+    def test_payload_is_sorted_by_name(self, rc):
+        names = [r["name"] for r in rc._render_criminal_screen(self._comp())["recordbank"]]
+        assert names == ["Bob Young", "Mike Carter", "Zoe Adams"]
+
+    def test_list_order_matches_payload_order(self, rc):
+        data = rc._render_criminal_screen(self._comp())
+        payload = [r["name"] for r in data["recordbank"]]
+        # The HTML emits viewRecord(<index>) in payload order, so the list text order
+        # must equal the payload order.
+        list_order = re.findall(r'class="user-name record-entry"[^>]*>([^<]+)</div>', data["html"])
+        assert list_order == payload
+
+    def test_filter_box_is_rendered(self, rc):
+        html = rc._render_criminal_screen(self._comp())["html"]
+        assert 'id="record-filter"' in html
+        assert "filterRecordList(" in html
 
 
 class TestRecordScreenHTMLBuilder:

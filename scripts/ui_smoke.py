@@ -475,7 +475,23 @@ def main() -> int:
         if (items.length) { items[items.length - 1].click(); await new Promise(r => setTimeout(r, 400)); }
         const det = document.getElementById('record-detail');
         const text = det ? (det.innerText || '') : '';
+        // Filter check: a query that matches nothing must hide every row, and clearing
+        // it must bring them all back (the box filters rows, never renumbers them).
+        const filter = document.getElementById('record-filter');
+        let rows_after_nomatch = null, rows_after_clear = null;
+        if (filter) {
+          const fire = (v) => { filter.value = v; filter.dispatchEvent(new Event('input')); };
+          fire('zzzz-no-such-name');
+          await new Promise(r => setTimeout(r, 150));
+          rows_after_nomatch = Array.from(document.querySelectorAll('#remote-content .record-entry'))
+            .filter(el => el.style.display !== 'none').length;
+          fire('');
+          await new Promise(r => setTimeout(r, 150));
+          rows_after_clear = Array.from(document.querySelectorAll('#remote-content .record-entry'))
+            .filter(el => el.style.display !== 'none').length;
+        }
         window.__smoke_final = {done: true, entries: items.length,
+          filter_present: !!filter, rows_after_nomatch, rows_after_clear,
           detail_text_len: text.length,
           has_newline: /[\\r\\n]/.test(text),
           text_sample: text.slice(0, 240)};
