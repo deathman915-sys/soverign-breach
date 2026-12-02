@@ -85,12 +85,28 @@ Any new generator must take `rng: random.Random` and must never call module-leve
 |---|---|
 | `web_main.ensure_world_exists` ghost constants (`IP_UPLINK_PUBLIC`) crashed first `get_game_state()` | **FIXED** + 5 tests (`tests/test_web_boot_contract.py`) |
 | Duplicate company names (~10%/world) silently rebound servers to the wrong company | **FIXED** (unique-name guard + merger collision guard) + 7 tests |
-| Leaflet + CARTO tiles + pravatar avatars fetched from CDNs (`index.html:7-8`, `os.js:674`, `os.js:823`) | **OPEN** — map shows "API KEY REQUIRED" tiles offline |
+| Leaflet + CARTO tiles + pravatar avatars fetched from CDNs | **FIXED** — Leaflet vendored (`web/vendor/leaflet`, 166 KB), basemap is local `countries.geojson`, dossier photo is a local SVG identicon; 8 static gates in `tests/test_web_assets_offline.py` |
+| **Record rows were inert**: `build_record_screen_html` handed data via `<script>window._recordData = …</script>`, but the client injects that markup with `innerHTML`, which never executes injected scripts — 76 names rendered, none clickable | **FIXED** — data travels in the payload's `recordbank`; `test_record_ui` now asserts the payload contract |
+| **`generate_missions(count=5)` silently under-filled**: 3 of 6 types return `None` when their DB is absent/empty, so a bad draw streak produced 0 missions (measured 11/400; 289/300 calls short in a minimal world) | **FIXED** — feasibility scan, draw only from generatable types; `tests/test_mission_generation_contract.py` (9 tests) |
 | Eel `expose` cannot survive module reload (import-once constraint for any `web_main` test) | **NOTED** |
 | `test_financial_company_internal_servers_have_encrypter` flake | **RESOLVED** as company collision; 25× hashseeded runs green |
+| `test_mission_difficulty_scales_with_server` flake | **RESOLVED** as the mission-count defect above; deterministic 10/10 |
 
 ## 7. UI tooling note
 
 Google Labs **Stitch** is installed as a Chrome app and can be used for screen-layout prototyping
-(wireframes/HTML mockups for the record screens in step 5, and for the map tile replacement decision in §6).
+(wireframes/HTML mockups for the record screens in step 5, and for future map/UI restyling).
 It is a design aid only — authored output still lands in the test suite before it lands in the game.
+
+## 8. Verification rig (use this before claiming any UI work)
+
+`python scripts/ui_smoke.py --port 8765 --cdp-port 9333` starts the real Eel app headless,
+attaches headless Chrome over CDP, and drives login → 12 app windows → map → connect →
+academic/criminal/social record dossiers. Evidence (JSON + PNGs) lands in `%TEMP%\sb_ui_smoke`.
+
+Two traps it already encodes, both measured the hard way:
+- `Runtime.evaluate(awaitPromise=True)` deadlocks while the page's `window.onload` chain holds the
+  eel callback channel — start an async job in the page and poll a plain boolean marker instead.
+- The remote view keeps its own `currentRemoteIp`; setting the backend connection alone measures
+  the *previous* server's screen and reports false zeros.
+
