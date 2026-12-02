@@ -1,4 +1,4 @@
-"""Sovereign Breach GUI smoke rig (deliverable per AGENTS.md ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â§19 rig rules).
+"""Sovereign Breach GUI smoke rig (deliverable per AGENTS.md ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â§19 rig rules).
 
 Starts the real Eel app headless, attaches a headless Chrome over CDP, and drives
 the ACTUAL UI through the page's own bridge (``window.eel``), exactly as a player
@@ -9,7 +9,7 @@ the repo tree.
 
 Design rules learned the hard way:
   * Never ``Runtime.evaluate(awaitPromise=True)`` on a page whose ``window.onload``
-    chain already holds the eel callback channel ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â the await deadlocks. Start an
+    chain already holds the eel callback channel ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â the await deadlocks. Start an
     async job in the page, poll a plain boolean marker instead.
   * Capture console + exceptions via ``Runtime.enable`` so a silent frontend
     crash is evidence, not a lost run.
@@ -369,7 +369,7 @@ def main() -> int:
 
     # NOTE: the live remote panel is `#remote-content` (os.js refreshRemote). An
     # earlier version of this phase measured `#remote-view`, which only exists in
-    # web/js/main.js — a module index.html never loads — so it reported 0 no matter
+    # web/js/main.js â€” a module index.html never loads â€” so it reported 0 no matter
     # what rendered. A green zero is the worst kind of evidence: measure the panel
     # the game actually paints into.
     phase("remote_view_dom", lambda: cdp.eval(
@@ -429,10 +429,13 @@ def main() -> int:
             items[0].click();
             await new Promise(r => setTimeout(r, 350));
             const img = document.querySelector('#record-detail img');
+            const det = document.getElementById('record-detail');
             detail = img ? {
               is_svg_data_uri: String(img.getAttribute('src')).startsWith('data:image/svg'),
               rendered: img.naturalWidth > 0,
-              natural: img.naturalWidth + 'x' + img.naturalHeight
+              natural: img.naturalWidth + 'x' + img.naturalHeight,
+              text_sample: (det.innerText || '').slice(0, 220),
+              has_newline: /[\r\n]/.test(det.innerText || '')
             } : null;
           }
           window.__smoke_record.screens.push({
@@ -456,24 +459,71 @@ def main() -> int:
       (async () => {
         const nodes = await eel.get_nodes('')();
         const list = Array.isArray(nodes) ? nodes : nodes.nodes;
-        const acad = list.find(n => /academic database/i.test(n.name || ''));
-        if (!acad) { window.__smoke_final = {done: true, skipped: 'no academic node'}; return; }
+        // Criminal records are the multi-line case: Convictions is seeded as a
+        // newline-joined list, so this is where a collapsed dossier would show.
+        const crim = list.find(n => /criminal database/i.test(n.name || ''));
+        if (!crim) { window.__smoke_final = {done: true, skipped: 'no criminal node'}; return; }
         try { await eel.disconnect()(); } catch (e) {}
-        await eel.attempt_connect(acad.ip)();
-        await eel.navigate_screen(acad.ip, 18)();
-        currentRemoteIp = acad.ip;
+        await eel.attempt_connect(crim.ip)();
+        await eel.navigate_screen(crim.ip, 16)();
+        currentRemoteIp = crim.ip;
         await window.openApp('remote');
         await new Promise(r => setTimeout(r, 400));
         await window.refreshRemote();
         await new Promise(r => setTimeout(r, 600));
         const items = document.querySelectorAll('.record-entry');
-        if (items.length) { items[0].click(); await new Promise(r => setTimeout(r, 400)); }
+        if (items.length) { items[items.length - 1].click(); await new Promise(r => setTimeout(r, 400)); }
+        const det = document.getElementById('record-detail');
+        const text = det ? (det.innerText || '') : '';
         window.__smoke_final = {done: true, entries: items.length,
-          detail_text_len: (document.getElementById('record-detail') || {}).innerText?.length || 0};
+          detail_text_len: text.length,
+          has_newline: /[\\r\\n]/.test(text),
+          text_sample: text.slice(0, 240)};
       })().catch(e => { window.__smoke_final = {done: true, error: String(e)}; });
       return 'started';
     })()
     """
+    # Deterministic probe of the dossier renderer's escaping and line handling.
+    # No connection or login state involved: build a synthetic record with a newline
+    # and an HTML payload, render it, and inspect the resulting DOM.
+    ESCAPE_JS = """
+    (() => {
+      const host = document.createElement('div');
+      host.id = 'record-detail';
+      host.style.position = 'absolute';
+      host.style.left = '-9999px';
+      document.body.appendChild(host);
+      const previous = window._recordData;
+      window._recordData = [{
+        name: 'Test <b>Bold</b> Agent',
+        fields: {
+          'Convictions': 'Petty theft\\nReckless driving\\nFraud',
+          'Injected': '<img src=x onerror="window.__xss=1">'
+        }
+      }];
+      let out;
+      try {
+        viewRecord(0, 'cyan');
+        const text = host.innerText || '';
+        out = {
+          name_rendered_literally: text.includes('TEST <B>BOLD</B> AGENT'),
+          newlines_preserved: /[\\r\\n]/.test(text),
+          line_count: text.split(/\\r?\\n/).length,
+          html_injection_neutralised: host.querySelector('img[onerror]') === null,
+          injected_text_visible: text.includes('<img src=x'),
+          alert_side_effect: !!window.__xss
+        };
+      } catch (e) {
+        out = {error: String(e)};
+      } finally {
+        host.remove();
+        window._recordData = previous;
+      }
+      return out;
+    })()
+    """
+    phase("record_render_escaping", lambda: cdp.eval(ESCAPE_JS))
+
     phase("record_detail_frame", lambda: (cdp.eval(FINAL_JS), wait_marker("__smoke_final", 40))[1])
     cdp.shot(os.path.join(args.out_dir, "06_record_detail.png"))
 
@@ -504,6 +554,7 @@ def _dump(args, reports: dict) -> None:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
 
 
 

@@ -96,6 +96,24 @@ class TestLocalBasemap:
         assert "window._recordData = s.recordbank" in js
 
 
+class TestDossierRendersDataAsText:
+    """Record fields are simulation data that missions rewrite; the dossier builds its
+    markup with innerHTML, so values must be escaped and their newlines preserved
+    (convictions are seeded newline-joined). Verified live by the rig's
+    record_render_escaping phase: an injected <img onerror> does not execute and a
+    newline-bearing value renders as multiple lines."""
+
+    def test_escaper_exists_and_is_used_for_values(self):
+        js = _read("js/os.js")
+        assert "function escHtml" in js
+        assert "escHtml(v)" in js, "record field values are not escaped"
+        assert "escHtml(r.name)" in js or "escHtml(r.name" in js
+
+    def test_dossier_preserves_newlines(self):
+        js = _read("js/os.js")
+        assert "white-space:pre-wrap" in js, "multi-line record values would collapse"
+
+
 class TestPaletteHasOneAuthority:
     """Measured 2026-12-02: index.html carried an inline :root AFTER the stylesheet
     <link>, so it silently overrode web/css/style.css for every shared key

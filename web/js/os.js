@@ -826,23 +826,44 @@ function recordIdenticon(name) {
     return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
 
+// Escape text that came from the simulation before putting it in an innerHTML
+// template. Record fields are seeded from name/conviction vocabularies today, but a
+// record is player-visible data that missions rewrite — treating it as markup is how a
+// stray '<' silently breaks the dossier. Quotes are escaped too because the same values
+// are interpolated into inline onclick handlers.
+function escHtml(value) {
+    return String(value === undefined || value === null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+// Inline-handler safe: same escaping, then quoted for a single-quoted JS string.
+function escAttr(value) {
+    return escHtml(value).replace(/\\/g, '&#92;');
+}
+
 function viewRecord(idx, theme) {
     const records = window._recordData || [], r = records[idx], detail = document.getElementById('record-detail'); 
     if (!r || !detail) return;
-    
+
     // UI Elevate: Professional Dossier View
     detail.style.justifyContent = "flex-start";
     detail.style.alignItems = "stretch";
-    
+
     const fields = r.fields || {};
+    const safeName = escHtml(r.name);
+    const safeTheme = escAttr(theme);
     detail.innerHTML = `
         <div style="display:flex; gap:20px; border-bottom:1px solid #222; padding-bottom:20px; margin-bottom:20px;">
-            <div style="width:120px; height:140px; border:2px solid var(--${theme}); background:#000; overflow:hidden; box-shadow:0 0 15px rgba(0,0,0,0.5);">
+            <div style="width:120px; height:140px; border:2px solid var(--${safeTheme}); background:#000; overflow:hidden; box-shadow:0 0 15px rgba(0,0,0,0.5);">
                 <img src="${recordIdenticon(r.name)}" alt="" style="width:100%; height:100%; object-fit:cover; filter:contrast(115%);" />
             </div>
             <div style="flex:1;">
-                <div style="color:var(--${theme}); font-size:18px; font-weight:bold; letter-spacing:1px;">${r.name.toUpperCase()}</div>
-                <div style="color:var(--text-dim); font-size:9px; margin-top:5px; font-family:monospace;">RECORD_ID: ${btoa(r.name).substring(0,12)}</div>
+                <div style="color:var(--${safeTheme}); font-size:18px; font-weight:bold; letter-spacing:1px;">${safeName.toUpperCase()}</div>
+                <div style="color:var(--text-dim); font-size:9px; margin-top:5px; font-family:monospace;">RECORD_ID: ${escHtml(btoa(unescape(encodeURIComponent(r.name))).substring(0,12))}</div>
                 <div style="margin-top:15px; display:flex; gap:10px;">
                     <button class="menu-btn" style="font-size:9px; padding:4px 10px;" onclick="showNotification('Record Exported to local buffer', 'info')">EXPORT</button>
                     <button class="menu-btn" style="font-size:9px; padding:4px 10px; background:#300; border-color:#500;" onclick="showNotification('Deletion requires Admin credentials', 'critical')">DELETE</button>
@@ -853,10 +874,10 @@ function viewRecord(idx, theme) {
             ${Object.entries(fields).map(([k,v]) => `
                 <div style="background:rgba(0,0,0,0.3); border:1px solid #111; padding:8px; border-left:2px solid #222;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <span style="color:var(--text-dim); font-size:8px; text-transform:uppercase;">${k.replace('_',' ')}</span>
-                        <button class="menu-btn" style="font-size:7px; padding:1px 4px;" onclick="alterField('${r.name}', '${k}', '${theme}')">ALTER</button>
+                        <span style="color:var(--text-dim); font-size:8px; text-transform:uppercase;">${escHtml(k.replace('_',' '))}</span>
+                        <button class="menu-btn" style="font-size:7px; padding:1px 4px;" onclick="alterField('${escAttr(r.name)}', '${escAttr(k)}', '${safeTheme}')">ALTER</button>
                     </div>
-                    <div style="color:#fff; font-size:11px; font-family:monospace; word-break:break-all;">${v}</div>
+                    <div style="color:#fff; font-size:11px; font-family:monospace; word-break:break-word; white-space:pre-wrap;">${escHtml(v)}</div>
                 </div>`).join('')}
         </div>`;
 }
