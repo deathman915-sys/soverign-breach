@@ -633,7 +633,9 @@ class RemoteController:
         if not comp:
             return {"success": False, "error": "Computer not found"}
 
-        record = next((r for r in comp.recordbank if r.name == name), None)
+        from core.record_bank import RecordBank
+
+        record = RecordBank(comp.recordbank).get_by_name(name)
         if not record:
             return {"success": False, "error": "Record not found"}
 

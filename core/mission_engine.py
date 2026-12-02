@@ -255,7 +255,9 @@ def verify_mission_completion(state: GameState, mission: Mission) -> bool:
         db = state.computers.get(mission.completion_a)
         if not db:
             return False
-        record = next((r for r in db.recordbank if r.name == mission.completion_b), None)
+        from core.record_bank import RecordBank
+
+        record = RecordBank(db.recordbank).get_by_name(mission.completion_b)
         if not record:
             return False
         field_value = record.fields.get(mission.completion_c)
