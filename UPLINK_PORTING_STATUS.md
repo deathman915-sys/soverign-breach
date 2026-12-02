@@ -15,8 +15,8 @@ This document tracks what has been ported from the original Uplink C++ source co
 | `consequencegenerator.cpp` | ⚠️ | — | Partially ported — CaughtHacking stub exists; needs full criminal record and arrest scheduling logic |
 | `langenerator.cpp` | ✅ | `core/lan_engine.py` | Ported — LAN topology generation, node probing, spoofing, force locks |
 | `namegenerator.cpp` | ✅ | `core/name_generator.py` | Ported — generates person names and company names |
-| `recordgenerator.cpp` | ❌ | — | Not ported — generates academic/criminal/medical/social records on servers (CRITICAL FOR MISSIONS) |
-| `numbergenerator.cpp` | ❌ | — | Not ported — generates phone numbers, account numbers, SSNs |
+| `recordgenerator.cpp` | ⚠️ | `core/world_generator.py` + `core/number_generator.py` | **Partially ported (Dec 2026)** — record creation existed already; the *formats* are now ported from this file and its call sites: SSN `"%d"` of `10000000 + RandomNumber(99999999)` (line 105), DOB `"D - M - YYYY"` with the 2010 epoch (lines 100-102). Field SETS still differ from the C++ (see `docs/RECORD_FIELD_MAP.md` §3) |
+| `numbergenerator.cpp` | ✅ | `core/number_generator.py` | **Ported (Dec 2026)** — the file contains only RNG primitives (`RandomNumber`, `RandomUniformNumber`, `RandomNormalNumber`, `ApplyVariance`); the concrete phone/SSN/DOB/account formats live at their call sites and were ported with citations. 65 tests, seeded `rng` injection, collision guards |
 | `demoplotgenerator.cpp` | ❌ | — | Not needed — demo-specific plot |
 
 ---
@@ -50,8 +50,8 @@ This document tracks what has been ported from the original Uplink C++ source co
 | `bankcomputer.cpp` | ⚠️ | `core/finance_engine.py` + `core/bank_forensics.py` | Partially ported — accounts, transfers, loans, stocks work; **forensic hash tracing + ghost logs implemented**; multi-stage bank heist logic pending |
 | `bankaccount.cpp` | ✅ | `core/game_state.py` (BankAccount) | Ported — transaction logs with SHA-256 hashes |
 | `logbank.cpp` | ✅ | `core/game_state.py` (AccessLog) | **Ported** — `internal_logs` backup feature for deep forensics implemented; Log_Deleter v4+ preserves forensic trail |
-| `databank.cpp` | ❌ | — | Not ported — record storage (academic, criminal, medical, social security) |
-| `recordbank.cpp` | ❌ | — | Not ported — record manipulation for missions |
+| `databank.cpp` | ⚠️ | `core/game_state.py` (Computer.files) + VFS | **Divergent by design** — the C++ DataBank is FILE storage with a memory map; SB models server files as `DataFile` lists and the player's storage as a block-mapped VFS, so there is no record/DataBank analogue to port |
+| `recordbank.cpp` | ✅ | `core/record_bank.py` | **Ported (Dec 2026)** — query grammar (`" ; "` separator, `= ! + -` ops, AND semantics, absent field never matches), named accessors, sorted insert, field mutation, system-account skip. Thin adapter over the existing `list[Record]`; wired into mission verification and record alteration |
 | `lancomputer.cpp` | ✅ | `core/lan_engine.py` | Ported — LAN topology and operations |
 | `lanmonitor.cpp` | ⚠️ | — | Not ported — LAN-specific monitoring |
 | `gateway.cpp` | ✅ | `core/game_state.py` (GatewayState) | Ported — player gateway with CPU, RAM, storage |
@@ -69,7 +69,7 @@ This document tracks what has been ported from the original Uplink C++ source co
 | `filedeleter.cpp` | ✅ | `core/task_engine.py` | Ported — removes from target |
 | `logdeleter.cpp` | ✅ | `core/task_engine.py` | Ported — v1-v4 deletion levels |
 | `logundeleter.cpp` | ✅ | `core/task_engine.py` | Ported — restores deleted logs |
-| `logmodifier.cpp` | ✅ | `core/task_engine.py` + `core/remote_controller.py` | Ported — modifies log `from_ip` to frame agents. `internal_logs` backup preserved for forensic recovery. `log_modified()` detects tampering, `recover_log()` restores originals. UI has MODIFY button per log entry with `[MODIFIED]` indicator. |
+| `logmodifier.cpp` | ✅ | `core/task_engine.py` + `core/remote_controller.py` | **Ported** — modifies log `from_ip` to frame agents. `internal_logs` backup preserved for forensic recovery. **Dec 2026 additions from the C++:** log TYPE is written (logmodifier.cpp:436), CREATE MODE writes a new entry into an empty slot (LOGMODIFIER_STATUS_CREATING, :467+) instead of silently doing nothing, and Uplink's undetectable internal-log mirror (:448-458) is available behind `C.LOG_MODIFIER_UNDETECTABLE` (default keeps SB's suspicion-raising behaviour). UI has MODIFY button per log entry with `[MODIFIED]` indicator. |
 | `firewalldisable.cpp` | ✅ | `core/task_engine.py` | Ported — disables firewall |
 | `proxydisable.cpp` | ✅ | `core/task_engine.py` | Ported — disables proxy |
 | `securitybypass.cpp` | ✅ | `core/task_engine.py` | Ported — bypass tools for firewall/proxy/monitor |
@@ -262,6 +262,35 @@ Comprehensive audit of Phases 11-16 code found and fixed:
 - **P1-2**: Session-scoped security bypass (persists until disconnect, not cleared by recovery)
 - **P1-3**: Consolidated server self-maintenance (WorldSimulator + security_engine coordinated)
 - **P1-4**: Passive trace multi-hop bounce chain traversal implemented
+
+### Phase 1 Record-System Port (December 2026)
+
+- **`recordbank.cpp` → `core/record_bank.py`** — Uplink's record ACCESS semantics
+  (query grammar `field <op> value` with `= ! + -`, `" ; "` AND-joined conditions, absent
+  field never matches, named accessors by name / name+password / account number, sorted
+  insert, system-account skip). Thin adapter over the existing `list[Record]`; wired into
+  mission verification and record alteration. 26 tests.
+- **`numbergenerator.cpp` → `core/number_generator.py`** — the file holds only RNG
+  primitives; the concrete formats were ported from their call sites (SSN, phone, DOB with
+  Uplink's 2010 epoch, per-bank account allocator). 65 tests + a wiring contract.
+  `world_generator` and `finance_engine.open_account` now emit those formats — the old
+  inline SSN/DOB (hyphenated, 2026 epoch) appear nowhere in the C++.
+- **Record screens** — dossier photos are a local deterministic identicon (no CDN), the
+  record list reaches the client through the payload's `recordbank` (an injected
+  `<script>` never executes under `innerHTML`), and the unreachable second renderer plus a
+  caller-less `_render_record_bank` were deleted.
+- **Mission briefs match the data** — record missions now QUERY a precondition through
+  `RecordBank.get_all` (as `missiongenerator.cpp` does) instead of naming a random record
+  with a canned "from" value; the mission-count contract is preserved by feeding the same
+  candidate function into the feasibility scan.
+- **Identity keys are unique** — person names (27/50 worlds had a duplicate) and company
+  names both got uniqueness guards, because records and mission targets are addressed by
+  name.
+- **`logmodifier.cpp`** — the tool already existed (the old "§8.3 Not implemented" note was
+  stale); log TYPE, CREATE MODE and the optional undetectable internal-log mirror were
+  added from the C++.
+- **Field census** — `docs/RECORD_FIELD_MAP.md` reconciles the record model with
+  `databank.cpp`/`recordbank.cpp`; `docs/RECORD_UI_PARITY.md` audits screen behaviour.
 
 ### Stage 3 & 4 Fixes (November 2026)
 - **P1-5**: Forensic ghost-log exposure — `Decypher`/`Log_UnDeleter` reveal `is_ghost` logs; `[FORENSIC GHOST]` badge in logs screen
