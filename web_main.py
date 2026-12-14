@@ -7,7 +7,7 @@ Restored missing bridges for Neuromancer, Suspicion, Robbery, LAN, and Logistics
 
 import logging
 import os
-import random
+import sys
 
 import eel
 
@@ -72,12 +72,13 @@ def list_profiles():
 
 @eel.expose
 def set_player_profile(name: str, handle: str, password: str):
-    engine.state.player.name = name
-    engine.state.player.handle = handle
+    # Start a genuinely fresh game: new state, new world and the scheduled
+    # events (mission generation, fees) that keep the game going.
+    from core.apps import reset_registry
+    engine.new_game(name, handle)
     engine.state.player.password = password
-    ip = f"185.{random.randint(10,250)}.{random.randint(1,254)}.{random.randint(1,254)}"
-    engine.state.player.localhost_ip = ip
-    generate_world(engine.state)
+    reset_registry()  # apps must read the new state's VFS
+    engine.start()
     persistence.save_profile(engine.state)
     return {"success": True}
 
@@ -174,9 +175,18 @@ def attempt_connect(ip: str):
     if res["success"]:
         comp = engine.state.computers.get(ip)
         if comp and comp.screens:
-            menu = next((s for s in comp.screens if s.screen_type == C.SCREEN_MENUSCREEN), None)
-            engine.state.connection._current_screen = menu.screen_type if menu else comp.screens[0].screen_type
+            if get_rc().is_locked(comp):
+                # Password-protected and not logged in yet: show the login screen.
+                engine.state.connection._current_screen = C.SCREEN_PASSWORDSCREEN
+            else:
+                menu = next((s for s in comp.screens if s.screen_type == C.SCREEN_MENUSCREEN), None)
+                engine.state.connection._current_screen = menu.screen_type if menu else comp.screens[0].screen_type
     return res
+
+@eel.expose
+def submit_password(ip: str, password: str):
+    """Log in to the connected server with a password the player typed."""
+    return get_rc().submit_password(ip, password)
 
 @eel.expose
 def navigate_screen(ip: str, screen_type: int):
@@ -642,10 +652,18 @@ def start_game():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(base_dir)
     eel.init("web")
-    try:
-        eel.start("index.html", size=(1300, 850), mode="edge", port=0)
-    except (SystemExit, KeyboardInterrupt):
-        engine.stop()
+    # Edge app mode only works on Windows; elsewhere try Chrome/Chromium, and if
+    # no supported browser is found fall back to the system's default browser.
+    modes = ("edge", "chrome", "default") if sys.platform == "win32" else ("chrome", "default")
+    for mode in modes:
+        try:
+            eel.start("index.html", size=(1300, 850), mode=mode, port=0)
+            break
+        except (SystemExit, KeyboardInterrupt):
+            break
+        except OSError as e:
+            log.warning(f"Could not open the game window in {mode} mode: {e}")
+    engine.stop()
 
 if __name__ == "__main__":
     start_game()

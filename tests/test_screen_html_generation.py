@@ -88,6 +88,7 @@ class TestHTMLGenerationBasics:
         # Find a server with files
         for comp in world.computers.values():
             if comp.files and any(s.screen_type == C.SCREEN_FILESERVERSCREEN for s in comp.screens):
+                world.player.known_passwords[comp.ip] = comp.accounts.get("admin", "")  # log in first
                 rc.connect(comp.ip)
                 rc.navigate_screen(comp.ip, C.SCREEN_FILESERVERSCREEN)
                 data = rc.get_screen_data(comp.ip)
@@ -307,6 +308,7 @@ class TestFileServerHTML:
     def test_html_contains_file_names(self, rc, world):
         for comp in world.computers.values():
             if comp.files and any(s.screen_type == C.SCREEN_FILESERVERSCREEN for s in comp.screens):
+                world.player.known_passwords[comp.ip] = comp.accounts.get("admin", "")  # log in first
                 rc.connect(comp.ip)
                 rc.navigate_screen(comp.ip, C.SCREEN_FILESERVERSCREEN)
                 data = rc.get_screen_data(comp.ip)
@@ -319,6 +321,7 @@ class TestFileServerHTML:
     def test_html_contains_copy_button(self, rc, world):
         for comp in world.computers.values():
             if comp.files and any(s.screen_type == C.SCREEN_FILESERVERSCREEN for s in comp.screens):
+                world.player.known_passwords[comp.ip] = comp.accounts.get("admin", "")  # log in first
                 rc.connect(comp.ip)
                 rc.navigate_screen(comp.ip, C.SCREEN_FILESERVERSCREEN)
                 data = rc.get_screen_data(comp.ip)
@@ -330,6 +333,7 @@ class TestFileServerHTML:
     def test_html_contains_delete_button(self, rc, world):
         for comp in world.computers.values():
             if comp.files and any(s.screen_type == C.SCREEN_FILESERVERSCREEN for s in comp.screens):
+                world.player.known_passwords[comp.ip] = comp.accounts.get("admin", "")  # log in first
                 rc.connect(comp.ip)
                 rc.navigate_screen(comp.ip, C.SCREEN_FILESERVERSCREEN)
                 data = rc.get_screen_data(comp.ip)

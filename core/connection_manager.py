@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 
+from core import constants as C
 from core import trace_engine
 from core.game_state import (
     AccessLog,
@@ -179,13 +180,14 @@ def attempt_password(state: GameState, username: str, password: str) -> dict:
                     log_type=1,
                 )
             )
+            state.player.known_passwords[computer.ip] = password
             return {"success": True, "message": "Access granted"}
         else:
             return {"success": False, "error": "Access denied"}
 
     # Fallback for old simple data1 check
     for scr in computer.screens:
-        if scr.screen_type in (1, 20):  # PASSWORD / HIGH_SECURITY screens
+        if scr.screen_type in (C.SCREEN_PASSWORDSCREEN, C.SCREEN_HIGHSECURITYSCREEN):
             if scr.data1 and scr.data1 == password:
                 # Log successful authentication
                 prev_hop = state.player.localhost_ip
@@ -200,6 +202,7 @@ def attempt_password(state: GameState, username: str, password: str) -> dict:
                         log_type=1,
                     )
                 )
+                state.player.known_passwords[computer.ip] = password
                 return {
                     "success": True,
                     "next_page": scr.next_page,

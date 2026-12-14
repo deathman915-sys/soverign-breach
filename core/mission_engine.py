@@ -48,6 +48,8 @@ def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
         comp for comp in state.computers.values()
         if comp.computer_type in (NodeType.INTERNAL_SRV, NodeType.MAINFRAME)
         and comp.company_name not in ("Player", "Uplink Corporation")
+        # Never send the player after Uplink's own machines (shop, BBS, InterNIC).
+        and comp.ip not in (C.IP_UPLINKINTERNALSERVICES, C.IP_UPLINKPUBLICACCESSSERVER, C.IP_INTERNIC)
     ]
 
     for _ in range(count):
@@ -88,12 +90,20 @@ def _generate_record_mission(state: GameState, rng: random.Random, m_type: int, 
     if not db or not db.recordbank:
         return None
 
-    record = rng.choice(db.recordbank)
     field_options = record_fields.get(m_type, [])
     if not field_options:
         return None
 
     field_name, old_val, new_val = rng.choice(field_options)
+    # Only pick someone whose record doesn't already satisfy the mission,
+    # otherwise it can be completed without doing anything.
+    candidates = [
+        r for r in db.recordbank
+        if new_val.lower() not in str(r.fields.get(field_name, "")).lower()
+    ]
+    if not candidates:
+        return None
+    record = rng.choice(candidates)
     difficulty = max(1, int(db.hack_difficulty / 20))
     payment = int(difficulty * rng.randint(500, 1500))
 
@@ -130,6 +140,9 @@ def _generate_file_mission(state: GameState, rng: random.Random, m_type: int, em
         desc = f"Steal the file '{filename}' from {target.company_name}'s servers at {target.ip}."
         comp_b = filename
     elif m_type == MISSION_DELETEDATA:
+        # A server with no data files would count as already done.
+        if not any(f.file_type == 1 for f in target.files):
+            target.files.append(DataFile(filename="customer_records.dat", size=4, file_type=1))
         desc = f"Delete all data files on {target.company_name}'s system at {target.ip}."
         comp_b = "ALL_FILES"
     else:
@@ -175,6 +188,10 @@ def accept_mission(state: GameState, mission_id: int) -> dict:
         if m.id == mission_id and not m.is_accepted:
             m.is_accepted = True
             m.accepted_by = state.player.handle
+
+            # Put the target on the player's map so they can find it
+            if m.target_computer_ip and m.target_computer_ip not in state.player.known_ips:
+                state.player.known_ips.append(m.target_computer_ip)
 
             # Send acceptance email
             state.messages.append(
