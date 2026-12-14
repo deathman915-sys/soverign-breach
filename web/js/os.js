@@ -1,6 +1,7 @@
 /**
- * Onlink OS - Unified Core Module (v1.0.0)
- * Total Restoration with VDE Improvements
+ * Sovereign Breach - shell and app screens.
+ * The look lives in css/style.css; this file builds the login, the top status
+ * bar, the launcher rail, the dock, the windows and each app's screen.
  */
 
 let gameState = null;
@@ -19,17 +20,22 @@ let audioCtx = null;
 let borderLayer = null; // Phase 23: GeoJSON borders
 let activeNPCLines = []; // Phase 23: Visible blips
 
-function setBackground(src) {
+// Desktop backdrops are drawn in CSS (see #desktop[data-backdrop] in style.css).
+// null picks the plain one. The choice is kept between sessions.
+const BACKDROPS = ['grid', 'rings', 'void'];
+function setBackground(name) {
     const desktop = document.getElementById('desktop');
     if (!desktop) return;
-    if (!src) {
-        desktop.style.backgroundImage = 'none';
-        desktop.style.backgroundColor = '#000';
-    } else {
-        desktop.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.4)), url('assets/wallpapers/${src}')`;
-        desktop.style.backgroundSize = 'cover';
-        desktop.style.backgroundPosition = 'center';
-    }
+    const pick = BACKDROPS.includes(name) ? name : 'void';
+    desktop.dataset.backdrop = pick;
+    try { localStorage.setItem('sb.backdrop', pick); } catch (e) { /* storage may be off */ }
+    closeDesktopMenu();
+}
+function restoreBackground() {
+    let saved = null;
+    try { saved = localStorage.getItem('sb.backdrop'); } catch (e) { /* storage may be off */ }
+    const desktop = document.getElementById('desktop');
+    if (desktop && BACKDROPS.includes(saved)) desktop.dataset.backdrop = saved;
 }
 const MusicManager = {
     player: null, currentId: null, volume: 0.2,
@@ -84,19 +90,24 @@ async function initLogin() {
     const proceedBtn = document.getElementById('login-proceed');
     const newBtn = document.getElementById('login-new-user');
     const retireBtn = document.getElementById('login-retire');
+    restoreBackground();
+    playBootLog();
+    [nameInput, codeInput].forEach(inp => {
+        if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && proceedBtn) proceedBtn.click(); });
+    });
 
     const refreshUserList = async () => {
         if (!userList) return [];
-        userList.innerHTML = '<div style="color:var(--text-dim); padding:8px; font-style:italic;">Querying Uplink database...</div>';
+        userList.innerHTML = '<div style="color:var(--text-dim); padding:8px; font-style:italic;">Reading identity store...</div>';
         try {
             if (!window.eel || !window.eel.list_profiles) {
-                userList.innerHTML = '<div style="color:var(--orange); padding:8px;">Awaiting Uplink Bridge...</div>';
+                userList.innerHTML = '<div style="color:var(--orange); padding:8px;">Waiting for the game bridge...</div>';
                 return [];
             }
             const profiles = await eel.list_profiles()();
             console.log("OS: Profiles received", profiles);
             if (!Array.isArray(profiles) || profiles.length === 0) {
-                userList.innerHTML = '<div style="color:var(--text-dim); padding:8px; font-style:italic;">No profiles found</div>';
+                userList.innerHTML = '<div style="color:var(--text-dim); padding:8px; font-style:italic;">No identities stored yet</div>';
                 return [];
             }
             userList.innerHTML = profiles.map(p => `<div class="user-name" style="cursor:pointer; padding:2px 5px;">${p}</div>`).join('');
@@ -172,7 +183,7 @@ async function initLogin() {
     if (retireBtn) {
         retireBtn.onclick = async () => {
             const name = nameInput.value.trim();
-            if (!name || !currentProfiles.includes(name)) return alert("Select an agent to retire.");
+            if (!name || !currentProfiles.includes(name)) return alert("Select an identity to retire.");
             if (confirm(`PERMANENTLY DELETE profile ${name}? This cannot be undone.`)) {
                 await eel.delete_player_profile(name)();
                 currentProfiles = await refreshUserList();
@@ -182,12 +193,41 @@ async function initLogin() {
     }
 }
 
+// Decorative start-up lines on the login screen. Shown all at once when the
+// player prefers less motion.
+function playBootLog() {
+    const log = document.getElementById('boot-log');
+    if (!log || log.dataset.played) return;
+    log.dataset.played = '1';
+    const lines = [
+        ['', 'sovereign shell 0.4 (local gateway)'],
+        ['ok', 'memory test ............ pass'],
+        ['ok', 'mount /vfs ............. done'],
+        ['ok', 'modem handshake ........ done'],
+        ['ok', 'route table ............ 0 hops'],
+        ['ok', 'trace guard ............ armed'],
+        ['warn', 'identity ............... locked'],
+        ['', ''],
+        ['', 'awaiting operator credentials'],
+    ];
+    const render = (l) => l[0] ? `[<span class="${l[0]}">${l[0] === 'ok' ? ' ok ' : 'warn'}</span>] ${l[1]}` : l[1];
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { log.innerHTML = lines.map(render).join('\n'); return; }
+    let i = 0;
+    const next = () => {
+        if (i >= lines.length) return;
+        log.innerHTML += (i ? '\n' : '') + render(lines[i++]);
+        setTimeout(next, 90 + Math.random() * 140);
+    };
+    next();
+}
+
 async function initOS() {
     const login = document.getElementById('login-screen');
     if (login) login.style.display = 'none';
     try {
         gameState = await eel.get_game_state()();
-        updateHUD(); buildStartMenu();
+        updateHUD(); buildStartMenu(); buildLauncherRail();
         await setSpeed(1);
     } catch (e) { console.error("OS: Boot failure", e); }
 }
@@ -263,14 +303,99 @@ async function buildStartMenu() {
 function toggleStartMenu() {
     startMenuOpen = !startMenuOpen;
     const menu = document.getElementById('start-menu');
-    if (menu) { if (startMenuOpen) buildStartMenu(); menu.classList.toggle('open', startMenuOpen); }
+    const btn = document.getElementById('start-btn');
+    if (btn) btn.classList.toggle('open', startMenuOpen);
+    if (menu) {
+        if (startMenuOpen) buildStartMenu();
+        menu.classList.toggle('open', startMenuOpen);
+        const filter = document.getElementById('start-filter');
+        if (filter && startMenuOpen) { filter.value = ''; setTimeout(() => filter.focus(), 0); }
+    }
 }
 
-function closeStartMenu() { startMenuOpen = false; const menu = document.getElementById('start-menu'); if (menu) menu.classList.remove('open'); }
+function closeStartMenu() {
+    startMenuOpen = false;
+    const menu = document.getElementById('start-menu'); if (menu) menu.classList.remove('open');
+    const btn = document.getElementById('start-btn'); if (btn) btn.classList.remove('open');
+}
+
+// Typing in the launcher menu hides programs whose name doesn't match;
+// Enter opens the first one still showing.
+function filterStartMenu(text) {
+    const q = (text || '').trim().toLowerCase();
+    document.querySelectorAll('#start-apps .start-section').forEach(section => {
+        let shown = 0;
+        section.querySelectorAll('.start-item').forEach(item => {
+            const hit = !q || item.textContent.toLowerCase().includes(q);
+            item.classList.toggle('hidden', !hit);
+            if (hit) shown++;
+        });
+        section.classList.toggle('hidden', shown === 0);
+    });
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const filter = document.getElementById('start-filter');
+    if (!filter) return;
+    filter.addEventListener('input', () => filterStartMenu(filter.value));
+    filter.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { closeStartMenu(); return; }
+        if (e.key !== 'Enter') return;
+        const first = document.querySelector('#start-apps .start-item:not(.hidden)');
+        if (first) first.click();
+    });
+});
+
+// The column of program buttons down the left edge. Grouped like the
+// launcher menu; a lit bar marks programs with an open window.
+async function buildLauncherRail() {
+    const rail = document.getElementById('launcher-rail');
+    if (!rail) return;
+    try {
+        const apps = await eel.list_apps()();
+        const order = ['network', 'tools', 'system', 'finance'];
+        const groups = {};
+        apps.forEach(a => { (groups[a.category] = groups[a.category] || []).push(a); });
+        const cats = Object.keys(groups).sort((a, b) => {
+            const ia = order.indexOf(a), ib = order.indexOf(b);
+            return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+        });
+        rail.innerHTML = '';
+        cats.forEach((cat, gi) => {
+            if (gi) { const gap = document.createElement('div'); gap.className = 'rail-group-gap'; rail.appendChild(gap); }
+            groups[cat].forEach(app => {
+                const btn = document.createElement('button');
+                btn.className = 'rail-btn';
+                btn.dataset.app = app.app_id;
+                btn.dataset.label = app.name;
+                btn.textContent = app.icon;
+                btn.onclick = () => openApp(app.app_id);
+                btn.onmouseenter = () => showRailTip(btn);
+                btn.onmouseleave = hideRailTip;
+                rail.appendChild(btn);
+            });
+        });
+        markRunningApps();
+    } catch (e) { console.error("OS: launcher rail build failed", e); }
+}
+
+function showRailTip(btn) {
+    let tip = document.getElementById('rail-tip');
+    if (!tip) { tip = document.createElement('div'); tip.id = 'rail-tip'; document.body.appendChild(tip); }
+    const r = btn.getBoundingClientRect();
+    tip.textContent = btn.dataset.label || '';
+    tip.style.top = (r.top + r.height / 2) + 'px';
+    tip.classList.remove('hidden');
+}
+function hideRailTip() { const tip = document.getElementById('rail-tip'); if (tip) tip.classList.add('hidden'); }
+
+function markRunningApps() {
+    document.querySelectorAll('#launcher-rail .rail-btn').forEach(b => b.classList.toggle('running', !!openWindows[b.dataset.app]));
+}
 
 document.addEventListener('click', (e) => {
     const menu = document.getElementById('start-menu'), btn = document.getElementById('start-btn');
     if (startMenuOpen && menu && !menu.contains(e.target) && e.target !== btn) closeStartMenu();
+    hideRailTip();
 });
 
 async function openApp(appId) {
@@ -292,29 +417,31 @@ async function openApp(appId) {
         win.className = 'app-window open';
         win.id = `window-${appId}`;
 
-        // Phase 24: High-Fidelity Workspace Scaling
+        // Positions are inside #windows-container, which already sits between
+        // the status bar, the launcher rail and the dock.
         if (appId === 'map') {
-            // Map defaults to full screen
-            win.style.width = '100%';
-            win.style.height = 'calc(100% - 66px)'; // HUD(30) + Taskbar(36)
-            win.style.top = '30px';
-            win.style.left = '0px';
+            // The map opens filling the work area
+            setWindowFill(win);
             win.classList.add('maximized');
         } else {
-            win.style.width = appDef.window_size[0] + 'px';
-            win.style.height = appDef.window_size[1] + 'px';
-            win.style.top = (40 + Object.keys(openWindows).length * 30) + 'px';
-            win.style.left = (180 + Object.keys(openWindows).length * 30) + 'px';
+            const area = container.getBoundingClientRect();
+            const n = Object.keys(openWindows).length % 8;
+            const w = Math.min(appDef.window_size[0], Math.max(300, area.width - 20));
+            const h = Math.min(appDef.window_size[1], Math.max(200, area.height - 20));
+            win.style.width = w + 'px';
+            win.style.height = h + 'px';
+            win.style.top = Math.max(0, Math.min(16 + n * 28, area.height - h)) + 'px';
+            win.style.left = Math.max(0, Math.min(24 + n * 28, area.width - w)) + 'px';
         }
         win.style.zIndex = ++zIndexCounter;
 
         win.innerHTML = `
-            <div class="title-bar" onmousedown="startDrag(event, document.getElementById('window-${appId}'))">
-                <span>${appDef.name}</span>
+            <div class="title-bar" onmousedown="startDrag(event, document.getElementById('window-${appId}'))" ondblclick="toggleMaximize('${appId}')">
+                <div class="title-text"><span class="title-glyph">${appDef.icon}</span><span>${appDef.name}</span><span class="title-path">~/bin/${appId}</span></div>
                 <div class="win-controls">
-                    <button class="win-btn" onclick="toggleMaximize('${appId}')">□</button>
-                    <button class="win-btn" onclick="minimizeApp('${appId}')">_</button>
-                    <button class="win-btn win-close" onclick="closeApp('${appId}')">X</button>
+                    <button class="win-btn" onclick="minimizeApp('${appId}')" title="Minimise">&#8211;</button>
+                    <button class="win-btn" onclick="toggleMaximize('${appId}')" title="Maximise">&#9633;</button>
+                    <button class="win-btn win-close" onclick="closeApp('${appId}')" title="Close (Esc)">&#215;</button>
                 </div>
             </div>
             <div class="window-content" id="content-${appId}"></div>
@@ -357,8 +484,8 @@ function toggleMaximize(appId) {
         win.el.classList.remove('maximized');
         win.el.style.width = win.oldWidth || '600px';
         win.el.style.height = win.oldHeight || '400px';
-        win.el.style.top = win.oldTop || '100px';
-        win.el.style.left = win.oldLeft || '200px';
+        win.el.style.top = win.oldTop || '40px';
+        win.el.style.left = win.oldLeft || '60px';
     } else {
         // Maximize
         win.oldWidth = win.el.style.width;
@@ -367,15 +494,20 @@ function toggleMaximize(appId) {
         win.oldLeft = win.el.style.left;
         
         win.el.classList.add('maximized');
-        win.el.style.width = '100%';
-        win.el.style.height = 'calc(100% - 66px)'; // HUD(30) + Taskbar(36)
-        win.el.style.top = '30px';
-        win.el.style.left = '0px';
+        setWindowFill(win.el);
     }
     
     if (appId === 'map' && mapInstance) {
         setTimeout(() => mapInstance.invalidateSize(), 200);
     }
+}
+
+// Fill the whole work area (the windows container).
+function setWindowFill(el) {
+    el.style.width = '100%';
+    el.style.height = '100%';
+    el.style.top = '0px';
+    el.style.left = '0px';
 }
 
 function closeApp(appId) {
@@ -449,9 +581,10 @@ async function updateTaskbar() {
             const appDef = allApps.find(a => a.app_id === appId);
             const win = openWindows[appId];
             const isTop = !win.isMinimized && parseInt(win.el.style.zIndex) === zIndexCounter;
-            return `<button class="taskbar-btn ${isTop ? 'active' : ''}" 
-                onclick="winAction('${appId}')" style="${win.isMinimized ? 'opacity:0.5;' : ''}">${appDef ? appDef.icon : '?'} ${appDef ? appDef.name : appId}</button>`;
+            return `<button class="taskbar-btn ${isTop ? 'active' : ''} ${win.isMinimized ? 'minimized' : ''}"
+                onclick="winAction('${appId}')"><span class="tb-glyph">${appDef ? appDef.icon : '?'}</span>${appDef ? appDef.name : appId}</button>`;
         }).join('');
+        markRunningApps();
     } catch (e) { console.error("OS: updateTaskbar failure", e); }
 }
 
@@ -464,6 +597,8 @@ function winAction(appId) {
 }
 
 function startDrag(e, win) {
+    if (e.target.closest('.win-btn') || win.classList.contains('maximized')) return;
+    e.preventDefault();
     dragTarget = win;
     dragOffX = e.clientX - win.offsetLeft;
     dragOffY = e.clientY - win.offsetTop;
@@ -480,11 +615,18 @@ document.addEventListener('mousemove', e => {
 
 document.addEventListener('mouseup', () => {
     if (dragTarget) {
-        const el = dragTarget, snapDist = 40, w = window.innerWidth, h = window.innerHeight, rect = el.getBoundingClientRect();
-        if (rect.left < snapDist) el.style.left = '0px';
-        if (rect.top < 30 + snapDist) el.style.top = '30px';
-        if (w - rect.right < snapDist) el.style.left = (w - rect.width) + 'px';
-        if (h - rect.bottom < 36 + snapDist) el.style.top = (h - 36 - rect.height) + 'px';
+        // Snap to the edges of the work area and keep the title bar reachable
+        const el = dragTarget, snapDist = 24;
+        const area = el.parentElement.getBoundingClientRect(), rect = el.getBoundingClientRect();
+        let left = rect.left - area.left, top = rect.top - area.top;
+        if (left < snapDist) left = 0;
+        if (top < snapDist) top = 0;
+        if (area.width - (left + rect.width) < snapDist) left = area.width - rect.width;
+        if (area.height - (top + rect.height) < snapDist) top = area.height - rect.height;
+        left = Math.min(Math.max(left, 60 - rect.width), area.width - 60);
+        top = Math.min(Math.max(top, 0), area.height - 26);
+        el.style.left = left + 'px';
+        el.style.top = top + 'px';
         dragTarget = null;
     }
 });
@@ -494,20 +636,11 @@ function showDesktopMenu(e) {
     e.preventDefault();
     const menu = document.getElementById('desktop-menu');
     if (!menu) return;
-    menu.style.left = e.clientX + 'px';
-    menu.style.top = e.clientY + 'px';
     menu.classList.remove('hidden');
-
-    const items = menu.querySelector('div[style="padding:4px 0;"]');
-    if (items && !items.innerHTML.includes('WALLPAPER')) {
-        items.innerHTML += `
-            <div style="border-top:1px solid #111; margin:4px 0;"></div>
-            <div class="start-header" style="padding:4px 8px; font-size:8px;">WALLPAPER</div>
-            <div class="start-item" style="padding:4px 8px;" onclick="setBackground('default.jpg')">DEFAULT</div>
-            <div class="start-item" style="padding:4px 8px;" onclick="setBackground('tactical.jpg')">TACTICAL</div>
-            <div class="start-item" style="padding:4px 8px;" onclick="setBackground(null)">PURE VOID</div>
-        `;
-    }
+    // Keep the menu on screen near the right and bottom edges
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.min(e.clientX, window.innerWidth - mw - 4) + 'px';
+    menu.style.top = Math.min(e.clientY, window.innerHeight - mh - 4) + 'px';
 }
 
 function closeDesktopMenu() { const menu = document.getElementById('desktop-menu'); if (menu) menu.classList.add('hidden'); }
@@ -568,7 +701,7 @@ function renderLinksScreen(el, s) {
 }
 
 function renderPasswordScreen(el, s) {
-    el.innerHTML = `<div style="padding:40px; text-align:center;"><div style="color:var(--red); font-weight:bold;">PASSWORD REQUIRED</div><div style="color:var(--text-dim); font-size:9px; margin:10px 0;">${s.hint || ''}</div><input id="remote-password-input" type="password" onkeydown="if(event.key==='Enter')submitRemotePassword()" style="background:#000; border:1px solid #00aaff; color:#fff; padding:6px; font-family:monospace;" /> <button class="menu-btn" onclick="submitRemotePassword()">LOG IN</button> <button class="menu-btn" onclick="runPasswordBreaker()">RUN PASSWORD BREAKER</button></div>`;
+    el.innerHTML = `<div style="padding:40px; text-align:center;"><div style="color:var(--red); font-weight:bold;">PASSWORD REQUIRED</div><div style="color:var(--text-dim); font-size:9px; margin:10px 0;">${s.hint || ''}</div><input id="remote-password-input" type="password" onkeydown="if(event.key==='Enter')submitRemotePassword()" style="background:#000; border:1px solid var(--b-blue); color:#fff; padding:6px; font-family:monospace;" /> <button class="menu-btn" onclick="submitRemotePassword()">LOG IN</button> <button class="menu-btn" onclick="runPasswordBreaker()">RUN PASSWORD BREAKER</button></div>`;
 }
 
 // --- Server actions used by the screens the backend renders -------------
@@ -630,7 +763,7 @@ function updateMapVisuals() {
         const m = mapMarkers[n.ip]; if (!m) return;
         const inChain = currentBounceChain.includes(n.ip);
         const isSelected = mapSelectedNode === n.ip;
-        m.setStyle({ color: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#00aaff' : '#0000ff')), fillColor: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#00aaff' : '#0000ff')), radius: n.type===1 ? 6 : (isSelected ? 5 : 3), weight: isSelected ? 2 : 1 });
+        m.setStyle({ color: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#56c8e6' : '#2f7f8f')), fillColor: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#56c8e6' : '#2f7f8f')), radius: n.type===1 ? 6 : (isSelected ? 5 : 3), weight: isSelected ? 2 : 1 });
     });
     drawBounceLines(lastMapNodes);
     const info = document.getElementById('map-selected-info'), connBtn = document.getElementById('map-connect-btn'), clearBtn = document.getElementById('map-clear-chain-btn');
@@ -663,7 +796,7 @@ async function initMapApp(data) {
         
         lastMapNodes.forEach(n => {
             if (!n.x || !n.y) return;
-            const marker = L.circleMarker([n.y, n.x], { radius:n.type===1?6:3, color:currentBounceChain.includes(n.ip)?'#ffaa00':(n.type===1?'#00aaff':'#0000ff'), fillColor:currentBounceChain.includes(n.ip)?'#ffaa00':(n.type===1?'#00aaff':'#0000ff'), fillOpacity:0.8 }).addTo(mapInstance);
+            const marker = L.circleMarker([n.y, n.x], { radius:n.type===1?6:3, color:currentBounceChain.includes(n.ip)?'#ffaa00':(n.type===1?'#56c8e6':'#2f7f8f'), fillColor:currentBounceChain.includes(n.ip)?'#ffaa00':(n.type===1?'#56c8e6':'#2f7f8f'), fillOpacity:0.8 }).addTo(mapInstance);
             marker.bindTooltip(n.name.toUpperCase()+"<br>"+n.ip, { className:'hacker-tooltip', direction:'top' });
             marker.on('click', async () => { mapSelectedNode = n.ip; currentBounceChain = await eel.toggle_bounce(n.ip)(); updateMapVisuals(); });
             marker.on('dblclick', async (e) => { L.DomEvent.stopPropagation(e); currentRemoteIp = n.ip; const res = await eel.attempt_connect(n.ip)(); if (res.success) { showNotification("Connected to " + n.ip, "info"); openApp('remote'); } else showNotification("Failed", "critical"); });
@@ -889,7 +1022,7 @@ async function renderHardware(el, data) {
             </div>`).join('') : ''}</div>
         
         <div style="color:var(--yellow); font-weight:bold; margin-bottom:8px;">MEMORY OVERCLOCK</div>
-        <div style="border:1px solid #222; padding:10px; background:rgba(0,170,255,0.05); margin-bottom:15px;">
+        <div style="border:1px solid #222; padding:10px; background:rgba(86,200,230,0.05); margin-bottom:15px;">
             <div style="display:flex; align-items:center; gap:10px;">
                 <input type="range" min="100" max="400" value="${(data.ram_overclock || 1.0) * 100}" step="10" style="flex:1;" onchange="setRAMOC(this.value)">
                 <span style="color:var(--cyan); font-weight:bold; font-size:12px;">${(data.ram_overclock*100).toFixed(0)}MHz</span>
@@ -919,7 +1052,7 @@ async function setRAMOC(val) { try { await eel.set_ram_overclock(parseInt(val) /
 async function nukeGateway() { if (!confirm("CRITICAL WARNING: This will permanently destroy all data and melt your gateway. Continue?")) return; if (!confirm("ARE YOU ABSOLUTELY SURE?")) return; try { await eel.gateway_nuke()(); } catch(e) {} }
 
 
-function renderRankings(el, data) { const r = data.rankings || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--cyan); font-weight:bold; margin-bottom:15px;">AGENT RANKINGS</div>${r.map((a, i) => `<div style="display:flex; justify-content:space-between; padding:6px; border-bottom:1px solid #111; ${a.is_player?'background:rgba(0,170,255,0.1);':''}"> <span style="color:${a.is_player?'var(--cyan)':'#888'}">${i+1}. ${a.name}</span><span style="color:var(--green);">${a.rating}</span></div>`).join('')}</div>`; }
+function renderRankings(el, data) { const r = data.rankings || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--cyan); font-weight:bold; margin-bottom:15px;">AGENT RANKINGS</div>${r.map((a, i) => `<div style="display:flex; justify-content:space-between; padding:6px; border-bottom:1px solid #111; ${a.is_player?'background:rgba(86,200,230,0.1);':''}"> <span style="color:${a.is_player?'var(--cyan)':'#888'}">${i+1}. ${a.name}</span><span style="color:var(--green);">${a.rating}</span></div>`).join('')}</div>`; }
 function renderMessages(el, data) {
     const m = (data.messages || []).slice().reverse(); window._messageData = m;
     el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;">${m.map((msg, i) => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; cursor:pointer; ${msg.is_read ? 'opacity:0.6;' : ''}" onclick="openMessage(${i})"><div style="display:flex; justify-content:space-between; font-weight:bold;"><span>${msg.is_read ? '' : '\u25CF '}${msg.from}</span><span style="color:var(--text-dim);">Tick ${msg.created_at_tick}</span></div><div style="color:var(--yellow);">${msg.subject}</div><div id="msg-body-${i}" style="display:none; white-space:pre-wrap; color:#ccc; margin-top:8px; font-size:10px; border-top:1px solid #222; padding-top:8px;"></div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center;">Inbox empty</div>'}</div>`;
@@ -930,12 +1063,12 @@ async function openMessage(i) {
     if (open && !msg.is_read) { msg.is_read = true; try { await eel.mark_message_read(msg.id)(); } catch (e) {} }
 }
 function renderLogistics(el, data) { const m = data.manifests || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--yellow); font-weight:bold; margin-bottom:10px;">GLOBAL SHIPMENTS</div>${m.map(x => `<div style="border:1px solid #222; padding:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; background:rgba(0,10,20,0.3);"><div><div style="color:#fff; font-weight:bold;">${x.cargo}</div><div style="color:var(--text-dim); font-size:9px;">${x.origin} -> ${x.destination}</div><div style="color:var(--cyan); font-size:8px; margin-top:4px;">Carrier: ${x.carrier} | Sec: ${x.security.toFixed(1)}</div></div><div style="text-align:right;"><div style="color:var(--orange); font-weight:bold;">${(x.progress*100).toFixed(1)}%</div><div style="color:var(--text-dim); font-size:8px;">${x.vehicle_type}</div>${x.vehicle_ip ? `<button class="menu-btn" style="font-size:7px; padding:1px 4px; margin-top:4px;" onclick="interactWithIP('${x.vehicle_ip}')">HACK VEHICLE</button>` : ''}</div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center; padding-top:20px;">No shipments currently tracked.</div>'}</div>`; }
-function renderTerminal(el, data) { const prompt = (data && data.prompt) || 'terminal'; el.innerHTML = `<div style="padding:15px; font-family:monospace; height:100%; display:flex; flex-direction:column;"><div id="terminal-output" style="flex:1; overflow-y:auto; color:#aaa;">Welcome to Onlink Terminal.</div><div style="display:flex; margin-top:5px;"><span style="color:var(--green); margin-right:5px;">${prompt}</span><input id="terminal-input" style="flex:1; background:transparent; border:none; color:#fff; outline:none;" onkeydown="if(event.key==='Enter')execTerminalCmd()" autofocus /></div></div>`; }
+function renderTerminal(el, data) { const prompt = (data && data.prompt) || 'terminal'; el.innerHTML = `<div style="padding:15px; font-family:monospace; height:100%; display:flex; flex-direction:column;"><div id="terminal-output" style="flex:1; overflow-y:auto; color:#aaa;">Sovereign shell. Type help for commands.</div><div style="display:flex; margin-top:5px;"><span style="color:var(--green); margin-right:5px;">${prompt}</span><input id="terminal-input" style="flex:1; background:transparent; border:none; color:#fff; outline:none;" onkeydown="if(event.key==='Enter')execTerminalCmd()" autofocus /></div></div>`; }
 
 function renderCompany(el, data) {
     if (!data.owned) { el.innerHTML = `<div style="padding:40px; text-align:center;"><div style="color:var(--yellow); font-weight:bold; font-size:14px; margin-bottom:15px;">CORPORATE REGISTRATION</div><input id="new-comp-name" placeholder="COMPANY NAME" style="background:#000; border:1px solid #0af; color:#fff; padding:8px; margin-bottom:15px; outline:none; text-align:center;" /><br><div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; max-width:300px; margin:0 auto;"><button class="menu-btn" onclick="foundCompany(3)">PMC</button><button class="menu-btn" onclick="foundCompany(2)">LOGISTICS</button></div><div style="color:var(--text-dim); font-size:9px; margin-top:15px;">Cost: 10,000c</div></div>`; return; }
     const squads = data.squads || [], vehicles = data.vehicles || [], manifests = data.manifests || [];
-    el.innerHTML = `<div style="padding:15px; height:100%; display:flex; flex-direction:column; overflow-y:auto;"><div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px;"><div><div style="color:var(--cyan); font-weight:bold; font-size:16px;">${data.name}</div><div style="font-size:9px; color:var(--text-dim);">TYPE: ${data.type} | STOCK: ${data.stock_price.toFixed(2)}c</div></div><div style="text-align:right;"><div style="color:var(--green); font-weight:bold; font-size:14px;">${data.balance.toLocaleString()}c</div><div style="font-size:8px; color:var(--text-dim);">TREASURY</div></div></div>${data.type === 'PMC' ? `<div style="margin-bottom:20px;"><div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">TACTICAL SQUADS</div>${squads.map(s => `<div style="border:1px solid #222; padding:8px; margin-bottom:5px; background:rgba(255,0,0,0.05); display:flex; justify-content:space-between; align-items:center;"><div><div style="color:#fff; font-weight:bold;">${s.name}</div><div style="color:var(--text-dim); font-size:8px;">Combat: ${s.combat.toFixed(1)} | Loc: ${s.location}</div></div><div style="text-align:right;"><div style="color:var(--cyan); font-size:9px;">${s.status}</div></div></div>`).join('') || '<div style="color:var(--text-dim); font-size:9px; text-align:center;">No squads enlisted.</div>'}</div>` : ''}<div style="margin-bottom:20px;"><div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">ACTIVE FLEET</div><div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap:5px;">${vehicles.map(v => `<div style="border:1px solid #222; padding:5px; text-align:center; background:rgba(0,170,255,0.05);"><div style="color:#fff; font-size:9px; font-weight:bold;">${v.name}</div><div style="color:var(--text-dim); font-size:8px;">${v.type} | ${v.status}</div></div>`).join('') || '<div style="color:var(--text-dim); font-size:9px; grid-column: 1 / -1; text-align:center;">No active assets.</div>'}</div></div><div><div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">ACTIVE CONTRACTS</div>${manifests.map(m => `<div style="border:1px solid #222; padding:8px; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center;"><div><div style="color:#fff; font-size:10px;">${m.cargo}</div><div style="color:var(--text-dim); font-size:8px;">${m.origin} -> ${m.destination}</div></div><div style="text-align:right;"><div style="color:var(--orange); font-size:10px; font-weight:bold;">${(m.progress*100).toFixed(1)}%</div></div></div>`).join('') || '<div style="color:var(--text-dim); font-size:9px; text-align:center;">No active contracts.</div>'}</div></div></div>`;
+    el.innerHTML = `<div style="padding:15px; height:100%; display:flex; flex-direction:column; overflow-y:auto;"><div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px;"><div><div style="color:var(--cyan); font-weight:bold; font-size:16px;">${data.name}</div><div style="font-size:9px; color:var(--text-dim);">TYPE: ${data.type} | STOCK: ${data.stock_price.toFixed(2)}c</div></div><div style="text-align:right;"><div style="color:var(--green); font-weight:bold; font-size:14px;">${data.balance.toLocaleString()}c</div><div style="font-size:8px; color:var(--text-dim);">TREASURY</div></div></div>${data.type === 'PMC' ? `<div style="margin-bottom:20px;"><div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">TACTICAL SQUADS</div>${squads.map(s => `<div style="border:1px solid #222; padding:8px; margin-bottom:5px; background:rgba(255,0,0,0.05); display:flex; justify-content:space-between; align-items:center;"><div><div style="color:#fff; font-weight:bold;">${s.name}</div><div style="color:var(--text-dim); font-size:8px;">Combat: ${s.combat.toFixed(1)} | Loc: ${s.location}</div></div><div style="text-align:right;"><div style="color:var(--cyan); font-size:9px;">${s.status}</div></div></div>`).join('') || '<div style="color:var(--text-dim); font-size:9px; text-align:center;">No squads enlisted.</div>'}</div>` : ''}<div style="margin-bottom:20px;"><div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">ACTIVE FLEET</div><div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap:5px;">${vehicles.map(v => `<div style="border:1px solid #222; padding:5px; text-align:center; background:rgba(86,200,230,0.05);"><div style="color:#fff; font-size:9px; font-weight:bold;">${v.name}</div><div style="color:var(--text-dim); font-size:8px;">${v.type} | ${v.status}</div></div>`).join('') || '<div style="color:var(--text-dim); font-size:9px; grid-column: 1 / -1; text-align:center;">No active assets.</div>'}</div></div><div><div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:8px; border-bottom:1px solid #222; padding-bottom:4px;">ACTIVE CONTRACTS</div>${manifests.map(m => `<div style="border:1px solid #222; padding:8px; margin-bottom:5px; display:flex; justify-content:space-between; align-items:center;"><div><div style="color:#fff; font-size:10px;">${m.cargo}</div><div style="color:var(--text-dim); font-size:8px;">${m.origin} -> ${m.destination}</div></div><div style="text-align:right;"><div style="color:var(--orange); font-size:10px; font-weight:bold;">${(m.progress*100).toFixed(1)}%</div></div></div>`).join('') || '<div style="color:var(--text-dim); font-size:9px; text-align:center;">No active contracts.</div>'}</div></div></div>`;
 }
 
 function renderBBSScreen(el, s) { const missions = s.missions || []; el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,10,20,0.4);"><div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; border-bottom:1px solid #222; padding-bottom:5px;">PUBLIC MISSION BOARD</div>${missions.map(m => `<div style="border:1px solid #222; padding:12px; margin-bottom:8px; background:rgba(0,0,0,0.3); display:flex; justify-content:space-between; align-items:center;"><div><div style="color:#fff; font-size:11px; font-weight:bold; margin-bottom:3px;">${m.employer || m.type}</div><div style="color:var(--text-dim); font-size:9px; line-height:1.2;">${m.description || ''}</div><div style="color:var(--green); font-size:10px; margin-top:5px; font-family:monospace;">${m.payment.toLocaleString()} Credits</div></div><div style="display:flex; flex-direction:column; gap:4px;"><button class="menu-btn" style="font-size:9px;" onclick="serverAcceptMission(${m.id})">ACCEPT</button><button class="menu-btn" style="font-size:9px; background:#222;" onclick="serverNegotiateMission(${m.id})">NEGOTIATE</button></div></div>`).join('') || '<div style="color:#333; text-align:center; padding-top:20px;">No public contracts listed.</div>'}</div>`; }
@@ -949,7 +1082,7 @@ function renderStore(el, data) {
         </div>
         <div>
             <div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-bottom:10px;">GATEWAY SYSTEMS</div>
-            ${gateways.map(g => `<div style="border:1px solid #222; padding:8px; margin-bottom:5px; background:rgba(0,170,255,0.05); display:flex; justify-content:space-between; align-items:center;"><div style="color:#fff; font-size:10px;">${g.name}</div><button class="menu-btn" onclick="serverBuyGateway('${g.name}')">${g.price}c</button></div>`).join('')}
+            ${gateways.map(g => `<div style="border:1px solid #222; padding:8px; margin-bottom:5px; background:rgba(86,200,230,0.05); display:flex; justify-content:space-between; align-items:center;"><div style="color:#fff; font-size:10px;">${g.name}</div><button class="menu-btn" onclick="serverBuyGateway('${g.name}')">${g.price}c</button></div>`).join('')}
             <div style="color:var(--yellow); font-size:10px; font-weight:bold; margin-top:15px; margin-bottom:10px;">MODULAR UPGRADES</div>
             <div style="display:flex; gap:5px; margin-bottom:10px;">
                 <button class="menu-btn" style="font-size:8px;" onclick="showHardwareCategory('cpu')">CPUs</button>

@@ -3,299 +3,115 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Onlink OS</title>
+    <title>Sovereign Breach</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script type="text/javascript" src="/eel.js"></script>
     <link rel="stylesheet" href="css/style.css">
-    <style>
-        :root {
-            --p-blue: #0000ff; --b-blue: #00aaff; --d-blue: #000044;
-            --cyan: #66ccff; --green: #00ff00; --red: #ff3333;
-            --orange: #ffaa00; --yellow: #ffff00;
-            --text-dim: #999999;
-        }
-        body {
-            margin: 0; background: #000; color: #fff;
-            font-family: 'Consolas', monospace; overflow: hidden;
-            height: 100vh; width: 100vw; user-select: none;
-        }
-
-        #desktop { position: absolute; inset: 0; }
-
-        /* HUD Top Bar */
-        #hud-top {
-            position: absolute; top: 0; left: 0; right: 0; height: 30px;
-            background: rgba(0,0,68,0.9); border-bottom: 1px solid var(--p-blue);
-            z-index: 1000; display: flex; align-items: center;
-            padding: 0 15px; justify-content: space-between; font-size: 11px;
-        }
-
-        /* Notification Stack */
-        #notif-stack {
-            position: fixed; top: 40px; right: 20px; width: 280px;
-            display: flex; flex-direction: column; gap: 8px; z-index: 99999;
-            pointer-events: none;
-        }
-        .notif-item {
-            background: rgba(0,0,20,0.95); border: 1px solid var(--p-blue);
-            padding: 10px 15px; font-size: 11px; color: #fff;
-            transform: translateX(300px); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            pointer-events: auto; display: flex; align-items: center; gap: 10px;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
-        }
-        .notif-item.show { transform: translateX(0); }
-        .notif-item.info { border-left: 3px solid var(--cyan); }
-        .notif-item.warning { border-left: 3px solid var(--yellow); }
-        .notif-item.critical { border-left: 3px solid var(--red); background: rgba(40,0,0,0.9); }
-        .notif-icon { font-weight: bold; font-size: 14px; }
-        .notif-info { color: var(--cyan); }
-        .notif-warning { color: var(--yellow); }
-        .notif-critical { color: var(--red); }
-        .hud-segment { display: flex; align-items: center; gap: 15px; }
-        .balance { color: var(--green); }
-        .speed-controls { display: flex; gap: 5px; }
-        .speed-btn {
-            background: transparent; border: 1px solid #333; color: #888;
-            padding: 2px 8px; cursor: pointer; font-family: inherit; font-size: 10px;
-        }
-        .speed-btn:hover { border-color: var(--p-blue); color: white; }
-
-        /* Windows Container */
-        #windows-container {
-            position: absolute; inset: 30px 0 36px 0;
-            pointer-events: none; z-index: 100;
-        }
-
-        /* App Windows */
-        .app-window {
-            position: absolute; background: rgba(0,0,10,0.95);
-            border: 1px solid var(--p-blue);
-            box-shadow: 0 0 20px rgba(0,0,255,0.15);
-            display: none; flex-direction: column;
-            overflow: hidden; pointer-events: auto;
-            min-width: 300px; min-height: 200px;
-            transition: transform 0.2s, opacity 0.2s;
-        }
-        .app-window.open { display: flex; border-color: #003366; }
-        .app-window.active { border-color: var(--cyan); box-shadow: 0 0 30px rgba(0,170,255,0.25); }
-        .app-window.active .title-bar { background: #002244; color: white; }
-        .app-window.maximized { border-width: 1px 0; box-shadow: none; }
-        
-        #map-app-container { background: #020408; }
-        .leaflet-container { background: #020408 !important; }
-
-        .resize-handle {
-            position: absolute; right: 0; bottom: 0; width: 10px; height: 10px;
-            cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--p-blue) 50%);
-            z-index: 10;
-        }
-
-        .app-window .title-bar {
-            background: var(--d-blue); border-bottom: 1px solid var(--p-blue);
-            padding: 4px 8px; display: flex; align-items: center;
-            justify-content: space-between; cursor: move;
-            font-size: 10px; font-weight: bold; color: var(--cyan);
-            text-transform: uppercase; letter-spacing: 1px;
-        }
-        .win-controls { display: flex; gap: 4px; }
-        .win-btn {
-            background: transparent; border: 1px solid #666; color: #999;
-            width: 18px; height: 18px; cursor: pointer; font-size: 10px;
-            display: flex; align-items: center; justify-content: center;
-            font-family: inherit;
-        }
-        .win-btn:hover { border-color: var(--cyan); color: white; }
-        .win-close:hover { border-color: var(--red); color: var(--red); }
-        .app-window .window-content {
-            flex: 1; overflow: auto; position: relative;
-        }
-
-        /* Taskbar */
-        #taskbar {
-            position: absolute; bottom: 0; left: 0; right: 0; height: 36px;
-            background: rgba(0,0,68,0.95); border-top: 1px solid var(--p-blue);
-            z-index: 1500; display: flex; align-items: center;
-            padding: 0 4px; gap: 2px;
-        }
-        #start-btn {
-            background: linear-gradient(180deg, #00aaff 0%, #0000aa 100%);
-            border: 1px solid #00aaff; color: #fff;
-            padding: 4px 16px; cursor: pointer; font-family: inherit;
-            font-size: 11px; font-weight: bold; text-transform: uppercase;
-            letter-spacing: 1px; margin-right: 6px;
-        }
-        #start-btn:hover { background: linear-gradient(180deg, #00ccff 0%, #0000cc 100%); }
-        .taskbar-btn {
-            background: transparent; border: 1px solid #333; color: #888;
-            padding: 4px 12px; cursor: pointer; font-family: inherit;
-            font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
-            white-space: nowrap;
-        }
-        .taskbar-btn:hover { border-color: var(--p-blue); color: white; }
-        .taskbar-btn.active { background: rgba(0,170,255,0.15); border-color: var(--b-blue); color: var(--cyan); }
-        .taskbar-spacer { flex: 1; }
-        .taskbar-clock { color: var(--cyan); font-size: 10px; margin-right: 10px; }
-
-        /* Start Menu */
-        #start-menu {
-            position: absolute; bottom: 36px; left: 0;
-            width: 220px; background: rgba(0,0,20,0.97);
-            border: 1px solid var(--p-blue); border-bottom: none;
-            z-index: 10000; display: none;
-            box-shadow: 0 0 15px rgba(0,0,255,0.2);
-        }
-        #start-menu.open { display: block; }
-        #start-menu .start-header {
-            background: var(--d-blue); padding: 8px 12px;
-            border-bottom: 1px solid var(--p-blue);
-            font-size: 10px; font-weight: bold; color: var(--cyan);
-            text-transform: uppercase; letter-spacing: 1px;
-        }
-        #start-menu .start-section {
-            padding: 4px 0;
-        }
-        #start-menu .start-section-title {
-            padding: 4px 12px; font-size: 9px; color: #666;
-            text-transform: uppercase; letter-spacing: 0.5px;
-            border-bottom: 1px solid #111;
-        }
-        #start-menu .start-item {
-            padding: 6px 12px; cursor: pointer; font-size: 11px;
-            display: flex; align-items: center; gap: 8px;
-            color: #ccc;
-        }
-        #start-menu .start-item:hover { background: rgba(0,170,255,0.15); color: white; }
-        #start-menu .start-item .start-icon {
-            width: 20px; height: 20px; background: var(--d-blue);
-            border: 1px solid var(--p-blue); display: flex;
-            align-items: center; justify-content: center;
-            font-size: 11px; color: var(--cyan); font-weight: bold;
-        }
-
-        /* Scanlines overlay */
-        .scanlines {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.05) 50%);
-            background-size: 100% 4px; pointer-events: none; z-index: 9999;
-        }
-
-        /* Login Screen */
-        #login-screen {
-            position: fixed; inset: 0; background: #000; z-index: 5000;
-            display: flex; flex-direction: column; align-items: center;
-            justify-content: center; font-family: 'Consolas', monospace;
-        }
-
-        .user-name {
-            cursor: pointer; display: block; padding: 4px 8px;
-            color: #ccc; transition: 0.2s; border-left: 2px solid transparent;
-        }
-        .user-name:hover {
-            color: var(--cyan); background: rgba(0, 170, 255, 0.1);
-            border-left-color: var(--cyan);
-        }
-
-        /* Utility */
-        .hidden { display: none !important; }
-    </style>
 </head>
 <body>
-    <div id="desktop" oncontextmenu="showDesktopMenu(event)">
-        <!-- HUD Top Bar -->
+    <div id="desktop" data-backdrop="grid" oncontextmenu="showDesktopMenu(event)">
+        <div id="desktop-mark"><div class="mark-glyph">S//B</div><div class="mark-sub">SOVEREIGN SHELL</div></div>
+
+        <!-- Top status bar -->
         <div id="hud-top">
             <div class="hud-segment">
-                <div id="clock-display" style="cursor:pointer;" onclick="openApp('news')">00:00:00, 24 Mar 2010</div>
-                <div id="player-handle" style="color:var(--cyan); font-size:11px;">AGENT</div>
-                <div class="balance" style="cursor:pointer;" onclick="openApp('finance')">CREDITS: <span id="player-balance">0</span>c</div>
+                <div class="hud-cell hud-brand" title="Sovereign Breach">S//B</div>
+                <div class="hud-cell"><span class="status-dot"></span><span id="player-handle">AGENT</span></div>
+                <div class="hud-cell balance hud-clickable" onclick="openApp('finance')" title="Open finance"><span class="hud-label">CREDITS</span><span id="player-balance">0</span></div>
+                <div class="hud-cell"><span class="hud-label">LINK</span><span id="connection-status">LOCAL: 127.0.0.1</span></div>
+                <div class="hud-cell"><span id="neuromancer-display"></span></div>
             </div>
-            <div class="hud-segment">
-                <div id="connection-status" style="color:var(--cyan)">LOCAL: 127.0.0.1</div>
-                <div id="neuromancer-display" style="color:var(--orange); font-size:10px;"></div>
-                <div class="speed-controls">
-                    <button class="speed-btn" onclick="setSpeed(0)">||</button>
-                    <button class="speed-btn" onclick="setSpeed(1)">></button>
-                    <button class="speed-btn" onclick="setSpeed(3)">>></button>
-                    <button class="speed-btn" onclick="setSpeed(8)">>>></button>
+            <div class="hud-segment right">
+                <div class="hud-cell hud-clickable" onclick="openApp('news')" title="Open news"><span id="clock-display">00:00:00, 24 Mar 2010</span></div>
+                <div class="hud-cell">
+                    <span class="hud-label">SIM</span>
+                    <div class="speed-controls">
+                        <button class="speed-btn" onclick="setSpeed(0)" title="Pause (Space)">||</button>
+                        <button class="speed-btn" onclick="setSpeed(1)" title="Normal speed">&gt;</button>
+                        <button class="speed-btn" onclick="setSpeed(3)" title="Fast">&gt;&gt;</button>
+                        <button class="speed-btn" onclick="setSpeed(8)" title="Fastest">&gt;&gt;&gt;</button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Trace Indicator (Centered) -->
-            <div id="trace-indicator" class="hidden" style="position:absolute; top:40px; left:50%; transform:translateX(-50%); width:300px; text-align:center; z-index:1000;">
-                <div style="color:var(--red); font-weight:bold; font-size:8px; margin-bottom:2px; text-shadow:0 0 5px var(--red); letter-spacing:1px;">TRACE IN PROGRESS</div>
-                <div style="background:#200; height:4px; width:100%; border:1px solid #400; box-shadow:0 0 10px rgba(255,0,0,0.2);"><div id="trace-bar-fill" style="width:0%; height:100%; background:var(--red); box-shadow:0 0 10px var(--red);"></div></div>
+            <!-- Trace meter, shown while a trace is running -->
+            <div id="trace-indicator" class="hidden">
+                <div class="trace-title"><span>TRACE IN PROGRESS</span><span>DISCONNECT NOW</span></div>
+                <div class="trace-track"><div id="trace-bar-fill"></div></div>
             </div>
         </div>
+
+        <!-- Launcher rail, filled from the installed apps after login -->
+        <div id="launcher-rail"></div>
 
         <!-- Windows Container -->
         <div id="windows-container"></div>
     </div>
 
+    <div class="crt-overlay"></div>
+
     <!-- Notification Stack -->
     <div id="notif-stack"></div>
 
-    <!-- Start Menu -->
+    <!-- Launcher menu -->
     <div id="start-menu">
-        <div class="start-header">Onlink OS</div>
+        <div class="start-header">SOVEREIGN SHELL<span class="start-sub">installed programs</span></div>
+        <input id="start-filter" type="text" placeholder="type to filter..." autocomplete="off" spellcheck="false">
         <div id="start-apps"></div>
     </div>
 
-    <!-- Taskbar -->
+    <!-- Dock -->
     <div id="taskbar">
-        <button id="start-btn" onclick="toggleStartMenu()">START</button>
+        <button id="start-btn" onclick="toggleStartMenu()" title="Programs">APPS</button>
         <div id="taskbar-buttons"></div>
         <div class="taskbar-spacer"></div>
         <div class="taskbar-clock" id="taskbar-clock">00:00:00</div>
-        <button class="taskbar-btn" style="border-color:var(--red); color:var(--red);" onclick="eel.attempt_connect('127.0.0.1')">RESET</button>
+        <button class="taskbar-btn danger" onclick="eel.attempt_connect('127.0.0.1')" title="Drop the remote link and return to your gateway">DISCONNECT</button>
     </div>
 
     <!-- Desktop Context Menu -->
-    <div id="desktop-menu" class="hidden" style="position:fixed; width:150px; background:rgba(0,0,20,0.95);
-        border:1px solid var(--p-blue); z-index:20000; font-size:10px; box-shadow:0 0 10px rgba(0,0,255,0.3);">
-        <div class="start-header" style="padding:4px 8px; font-size:8px;">WORKSPACE</div>
-        <div style="padding:4px 0;">
-            <div class="start-item" style="padding:4px 8px;" onclick="openApp('map')">MAP</div>
-            <div class="start-item" style="padding:4px 8px;" onclick="openApp('memory_banks')">VFS MANAGER</div>
-            <div style="border-top:1px solid #111; margin:4px 0;"></div>
-            <div class="start-item" style="padding:4px 8px;" onclick="closeAllWindows()">CLOSE ALL</div>
-            <div class="start-item" style="padding:4px 8px;" onclick="resetWorkspace()">RESET VIEW</div>
+    <div id="desktop-menu" class="hidden">
+        <div class="start-header">WORKSPACE</div>
+        <div class="menu-items">
+            <div class="start-item" onclick="openApp('map')">World map</div>
+            <div class="start-item" onclick="openApp('memory_banks')">Memory banks</div>
+            <div class="menu-sep"></div>
+            <div class="start-item" onclick="closeAllWindows()">Close all windows</div>
+            <div class="start-item" onclick="resetWorkspace()">Reset layout</div>
+            <div class="menu-sep"></div>
+            <div class="start-header">BACKDROP</div>
+            <div class="start-item" onclick="setBackground('grid')">Grid</div>
+            <div class="start-item" onclick="setBackground('rings')">Rings</div>
+            <div class="start-item" onclick="setBackground(null)">Plain</div>
         </div>
     </div>
 
     <!-- Login Screen -->
     <div id="login-screen">
-        <div style="text-align:center; margin-bottom:30px;">
-            <h1 style="font-size:64px; color:#00aaff; text-shadow: 0 0 20px #00aaff, 0 0 40px #00aaff, 0 0 60px #00aaff; margin:0; letter-spacing:6px; font-weight:bold;">ONLINK</h1>
-            <div style="font-size:10px; color:#00aaff; margin-top:5px; letter-spacing:2px;">ONLINK VERSION 0.3.0</div>
-        </div>
-        <div style="color:#66ccff; font-size:11px; margin-bottom:25px; max-width:600px; text-align:center;">
-            If you are registered as an Uplink Agent, enter your username and password below.
-        </div>
-        <div style="display:flex; gap:60px; align-items:flex-start;">
-            <div style="text-align:left; min-width:150px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-                    <div style="color:#66ccff; font-size:10px; text-transform:uppercase;">Valid User Names</div>
-                    <button onclick="globalRefreshUserList()" style="background:transparent; border:1px solid #333; color:#444; font-size:8px; cursor:pointer; padding:1px 4px;">REFRESH</button>
-                </div>
-                <div id="user-list" style="color:#fff; font-size:10px; line-height:1.6; min-height:100px; max-height:200px; overflow-y:auto; border:1px solid #111; background:rgba(0,0,0,0.3); margin-top:5px;">
-                    <!-- Populated by JS -->
-                </div>
+        <div class="login-frame">
+            <div class="login-head">
+                <h1 class="login-title">SOVEREIGN<b>//</b>BREACH</h1>
+                <div class="login-version">shell 0.4</div>
             </div>
-            <div style="background:linear-gradient(180deg, #003366 0%, #001133 100%); border:1px solid #00aaff; padding:25px; width:280px; box-shadow: inset 0 0 30px rgba(0,170,255,0.2);">
-                <div style="color:#66ccff; font-size:11px; margin-bottom:20px; text-transform:uppercase;">User authorisation required</div>
-                <div style="margin-bottom:15px;">
-                    <div style="color:#66ccff; font-size:10px; margin-bottom:3px; text-transform:uppercase;">Name</div>
-                    <input type="text" id="login-name" style="width:100%; background:#000; border:1px solid #00aaff; color:#fff; padding:6px; font-family:inherit; font-size:11px; outline:none; box-sizing:border-box;">
-                </div>
-                <div style="margin-bottom:20px;">
-                    <div style="color:#66ccff; font-size:10px; margin-bottom:3px; text-transform:uppercase;">Code</div>
-                    <input type="password" id="login-code" style="width:100%; background:#000; border:1px solid #00aaff; color:#fff; padding:6px; font-family:inherit; font-size:11px; outline:none; box-sizing:border-box;">
-                </div>
-                <button id="login-proceed" style="background:linear-gradient(180deg, #00aaff 0%, #0000aa 100%); border:1px solid #00aaff; color:#fff; padding:8px 20px; cursor:pointer; font-family:inherit; font-weight:bold; width:100%; font-size:11px; text-transform:uppercase;">Proceed</button>
+            <div class="login-boot">
+                <div id="boot-log"></div>
+                <div><span class="boot-cursor"></span></div>
             </div>
-            <div style="display:flex; flex-direction:column; gap:8px; min-width:120px;">
-                <button id="login-new-user" style="background:linear-gradient(180deg, #00aaff 0%, #0000aa 100%); border:1px solid #00aaff; color:#fff; padding:8px 12px; cursor:pointer; font-family:inherit; width:120px; font-size:10px; text-transform:uppercase;">New User</button>
-                <button id="login-retire" style="background:linear-gradient(180deg, #00aaff 0%, #0000aa 100%); border:1px solid #00aaff; color:#fff; padding:8px 12px; cursor:pointer; font-family:inherit; width:120px; font-size:10px; text-transform:uppercase;">Retire</button>
+            <div class="login-auth">
+                <div class="login-intro">Operator credentials required. Pick a stored identity, or type a new handle and passphrase to create one.</div>
+                <div>
+                    <div class="login-section-label"><span>STORED IDENTITIES</span><button class="login-mini-btn" onclick="globalRefreshUserList()">REFRESH</button></div>
+                    <div id="user-list"></div>
+                </div>
+                <div class="login-field"><label for="login-name">handle&gt;</label><input type="text" id="login-name" autocomplete="off" spellcheck="false"></div>
+                <div class="login-field"><label for="login-code">passphrase&gt;</label><input type="password" id="login-code"></div>
+                <div class="login-actions">
+                    <button id="login-proceed" class="login-btn primary">Connect</button>
+                    <button id="login-new-user" class="login-btn" title="Clear the form to create a new identity">New</button>
+                    <button id="login-retire" class="login-btn danger" title="Delete the selected identity">Retire</button>
+                </div>
+                <div class="login-hint">Enter connects. A handle that is not stored yet is created with the passphrase you typed.</div>
             </div>
         </div>
     </div>

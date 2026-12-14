@@ -43,3 +43,6 @@ entities.json
 
 # Auto-generated package metadata
 *.egg-info/
+
+# UI probe screenshots (tools/probe_ui.py)
+probe-output/
