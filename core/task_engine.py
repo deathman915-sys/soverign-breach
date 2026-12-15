@@ -515,11 +515,18 @@ def _complete_log_deleter(state: GameState, task: RunningTask, td: dict) -> None
     # computer.internal_logs remains as forensic backup.
 
     if version == 1:
-        # Delete oldest visible log
-        for log_entry in computer.logs:
-            if log_entry.is_visible and not log_entry.is_deleted:
-                log_entry.is_deleted = True
-                break
+        if log_index is not None:
+            # The Logs screen's DELETE button names the entry it was pressed on.
+            # Delete that one, never a different entry (that used to be the oldest
+            # visible log, which could be someone else's while yours stayed).
+            if isinstance(log_index, int) and 0 <= log_index < len(computer.logs):
+                computer.logs[log_index].is_deleted = True
+        else:
+            # No entry named: delete the oldest visible log.
+            for log_entry in computer.logs:
+                if log_entry.is_visible and not log_entry.is_deleted:
+                    log_entry.is_deleted = True
+                    break
     elif version == 2:
         # Delete specific log
         if (

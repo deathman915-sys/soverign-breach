@@ -33,7 +33,7 @@ def check_security_breaches(state: GameState) -> list[dict]:
 
     # Check each active security system
     for sec in target.security_systems:
-        if not sec.is_active:
+        if not sec.is_active or sec.is_bypassed:
             continue
 
         # Security monitor (type 3) — triggers trace

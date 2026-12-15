@@ -6,13 +6,19 @@ active missions, deadline checking, and verification logic.
 """
 
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 import pytest
 
+import core.mission_engine as mission_engine_module
+import core.world_generator as world_generator_module
+from core import connection_manager, finance_engine
+from core import constants as C
 from core.game_state import DataFile, GameState, VFSFile
+from core.hardware_engine import HardwareEngine
 from core.mission_engine import (
     MISSION_DELETEDATA,
     MISSION_STEALFILE,
@@ -25,7 +31,10 @@ from core.mission_engine import (
     negotiate_mission,
     verify_mission_completion,
 )
+from core.remote_controller import RemoteController
 from core.world_generator import generate_world
+
+E2E_SEED = 1337
 
 
 @pytest.fixture
@@ -34,6 +43,40 @@ def fresh_world():
     s = GameState()
     generate_world(s)
     return s
+
+
+class _SeededRandomModule:
+    """Stands in for the `random` module inside the world and mission generators.
+
+    Both generators call `random.Random()` with no seed. This hands each call its
+    own Random seeded from E2E_SEED and a call counter, so the same world and
+    missions come out on every run, without touching production code.
+    """
+
+    def __init__(self, seed: int):
+        self._seed = seed
+        self._calls = 0
+
+    def Random(self, x=None):
+        self._calls += 1
+        return random.Random(self._seed * 1000 + self._calls if x is None else x)
+
+    def __getattr__(self, name):
+        return getattr(random, name)
+
+
+@pytest.fixture
+def seeded_world(monkeypatch):
+    """fresh_world, but deterministic: generators and the global RNG are seeded."""
+    shim = _SeededRandomModule(E2E_SEED)
+    monkeypatch.setattr(world_generator_module, "random", shim)
+    monkeypatch.setattr(mission_engine_module, "random", shim)
+    saved_global = random.getstate()
+    random.seed(E2E_SEED)
+    s = GameState()
+    generate_world(s)
+    yield s
+    random.setstate(saved_global)
 
 
 class TestMissionGeneration:
@@ -392,3 +435,132 @@ class TestVerifyMissionCompletion:
         m.completion_a = "999.999.999.999"
         m.target_computer_ip = "999.999.999.999"
         assert verify_mission_completion(fresh_world, m) is False
+
+
+# =========================================================================
+# End to end: one mission from a fresh game to payment
+# =========================================================================
+def _run_tasks_to_completion(state: GameState, max_ticks: int = 10_000) -> int:
+    """Advance running tasks the way the engine's tick does, until none are left.
+
+    Mirrors GameEngine._tick_hardware_and_tasks: bump the clock, let
+    HardwareEngine.process_tick share out CPU and call task_engine.tick_task,
+    then drop finished tasks. Returns the number of ticks it took.
+    """
+    for ticks in range(1, max_ticks + 1):
+        state.clock.tick_count += 1
+        HardwareEngine.process_tick(state, 1.0)
+        state.tasks = [t for t in state.tasks if t.is_active]
+        if not state.tasks:
+            return ticks
+    raise AssertionError(f"tasks still running after {max_ticks} ticks: {state.tasks}")
+
+
+def _player_visible_logs(state: GameState, ip: str, player_ip: str) -> list[dict]:
+    """Visible, undeleted log entries on the connected server that point back at the player."""
+    assert state.connection.target_ip == ip
+    return [entry for entry in connection_manager.get_log_list(state) if entry["from_ip"] == player_ip]
+
+
+class TestMissionLoopEndToEnd:
+    """Plays one mission through the same calls the web bridge (web_main.py) makes.
+
+    accept_mission -> attempt_connect (connect + password gate) -> wrong password
+    refused -> Password Breaker (execute_hack) -> File Copier / File Deleter
+    (execute_hack) -> Log Deleter (execute_hack) -> complete_mission -> finance sync.
+    Tasks are advanced by HardwareEngine.process_tick, as the engine's tick does.
+    """
+
+    @pytest.mark.parametrize("mission_type", [MISSION_STEALFILE, MISSION_DELETEDATA], ids=["steal_file", "delete_data"])
+    def test_mission_from_fresh_state_to_payment(self, seeded_world, mission_type):
+        state = seeded_world
+        rc = RemoteController(state)  # what web_main.get_rc() returns
+        player_ip = state.player.localhost_ip
+
+        # --- 1. Generate missions, accept one, its target lands on the Map ---
+        generate_missions(state, 10)
+        mission = next((m for m in state.missions if m.mission_type == mission_type), None)
+        assert mission is not None, f"seed {E2E_SEED} produced no mission of type {mission_type}"
+        target_ip = mission.target_computer_ip
+        assert target_ip not in state.player.known_ips
+
+        result = accept_mission(state, mission.id)
+        assert result == {"success": True, "mission_id": mission.id}
+        assert mission.is_accepted is True
+        assert target_ip in state.player.known_ips
+        assert mission.id in [m["id"] for m in get_active_missions(state)]
+
+        # --- 2. Connect (web_main.attempt_connect): locked behind the password gate ---
+        res = connection_manager.connect(state, target_ip, bounce_ips=[])
+        assert res["success"] is True
+        target = state.computers[target_ip]
+        assert rc.is_locked(target) is True
+        assert rc.navigate_screen(target_ip, C.SCREEN_FILESERVERSCREEN)["success"] is False
+
+        # Wrong password is refused and does not log you in.
+        real_password = target.accounts["admin"]
+        bad = connection_manager.attempt_password(state, "admin", real_password + "-wrong")
+        assert bad["success"] is False
+        assert target_ip not in state.player.known_passwords
+        assert rc.is_locked(target) is True
+
+        # Tools other than crackers are refused while locked.
+        locked_try = rc.execute_hack(target_ip, "File Copier", "file", target.files[0].filename)
+        assert locked_try["success"] is False
+
+        # RUN PASSWORD BREAKER (os.js runPasswordBreaker) and tick it to completion.
+        started = rc.execute_hack(target_ip, "Password Breaker", "password", "admin")
+        assert started["success"] is True, started
+        _run_tasks_to_completion(state)
+        assert state.player.known_passwords.get(target_ip) == real_password
+        assert rc.is_locked(target) is False
+        assert rc.navigate_screen(target_ip, C.SCREEN_FILESERVERSCREEN)["success"] is True
+        # The cracked password also works at the login prompt.
+        assert connection_manager.attempt_password(state, "admin", real_password)["success"] is True
+
+        # --- 3. Do the job through the File Server's COPY / DEL buttons ---
+        assert verify_mission_completion(state, mission) is False
+        if mission_type == MISSION_STEALFILE:
+            filename = mission.completion_b
+            assert any(f.filename == filename for f in target.files)
+            res = rc.execute_hack(target_ip, "File Copier", "file", filename)
+            assert res["success"] is True, res
+            _run_tasks_to_completion(state)
+            assert any(f.filename == filename for f in state.vfs.files)
+        else:
+            data_files = [f.filename for f in target.files if f.file_type == 1]
+            assert data_files
+            for filename in data_files:
+                res = rc.execute_hack(target_ip, "File Deleter", "file", filename)
+                assert res["success"] is True, res
+                _run_tasks_to_completion(state)
+            assert not [f for f in target.files if f.file_type == 1]
+        assert verify_mission_completion(state, mission) is True
+
+        # --- 4. Cover your tracks: delete the player's access-log entries ---
+        own_logs = _player_visible_logs(state, target_ip, player_ip)
+        assert own_logs, "connecting and logging in should have left entries naming the player"
+        for entry in own_logs:
+            res = rc.execute_hack(target_ip, "Log Deleter", "log", str(entry["index"]))
+            assert res["success"] is True, res
+            _run_tasks_to_completion(state)
+        assert _player_visible_logs(state, target_ip, player_ip) == []
+
+        connection_manager.disconnect(state)
+
+        # --- 5. COMPLETE: paid, the money survives a finance sync, mail arrives ---
+        balance_before = state.player.balance
+        assert not [a for a in state.bank_accounts if a.is_player]  # new agent: money lives in player.balance
+        result = complete_mission(state, mission.id)
+        assert result["success"] is True, result
+        assert result["payment"] == mission.payment
+        assert mission.is_completed is True
+        assert state.player.balance == balance_before + mission.payment
+
+        finance_engine._sync_player_balance(state)
+        finance_engine.process_offshore_fees(state, state.clock.tick_count)  # runs every 200 ticks
+        assert state.player.balance == balance_before + mission.payment
+
+        completed_mail = [m for m in state.messages if m.subject == "Mission Completed"]
+        assert len(completed_mail) == 1
+        assert str(mission.payment) in completed_mail[0].body

@@ -30,6 +30,8 @@ def _scan_for_crimes(state: GameState, comp: Computer):
         return
 
     for log_entry in comp.logs:
+        if log_entry.is_deleted:
+            continue
         if log_entry.suspicion_level >= 2 and not _is_already_traced(state, log_entry):
             # FOUND A CRIME! Start a passive trace from this node
             _start_investigation(state, comp.ip, log_entry)

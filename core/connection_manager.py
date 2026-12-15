@@ -38,9 +38,10 @@ def connect(
     if bounce_ips is None:
         bounce_ips = list(state.bounce.hops)
 
-    # Remove localhost from front if present (it's implicit)
-    if bounce_ips and bounce_ips[0] == state.player.localhost_ip:
-        bounce_ips = bounce_ips[1:]
+    # Localhost is implicit as the start of the chain. Drop it wherever it
+    # appears: the UI moves InterNIC to the front, which pushed localhost to
+    # index 1 and turned the player's own machine into a bounce hop.
+    bounce_ips = [ip for ip in bounce_ips if ip != state.player.localhost_ip]
 
     # Remove target IP from bounce chain (shouldn't bounce through itself)
     bounce_ips = [ip for ip in bounce_ips if ip != target_ip]

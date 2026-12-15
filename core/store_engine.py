@@ -221,13 +221,6 @@ SOFTWARE_CATALOG = [
     },
     {
         "name": "Decrypter",
-        "version": 1,
-        "size": 2,
-        "type": SoftwareType.CRACKERS,
-        "price": 2500,
-    },
-    {
-        "name": "Decrypter",
         "version": 2,
         "size": 2,
         "type": SoftwareType.CRACKERS,
@@ -282,13 +275,6 @@ SOFTWARE_CATALOG = [
         "size": 2,
         "type": SoftwareType.BYPASSERS,
         "price": 3500,
-    },
-    {
-        "name": "Firewall Bypass",
-        "version": 1,
-        "size": 2,
-        "type": SoftwareType.BYPASSERS,
-        "price": 5500,
     },
     {
         "name": "Monitor Bypass",
@@ -487,6 +473,11 @@ def get_psu_catalog() -> list[dict]:
 # ======================================================================
 # Purchases
 # ======================================================================
+def _normalise_tool_name(name: str) -> str:
+    """'log_deleter.exe' and 'Log Deleter v2.0' both contain 'log deleter'."""
+    return name.lower().replace("_", " ")
+
+
 def buy_software(state: GameState, software_name: str, version: int = 1) -> dict:
     """Purchase software and add it to the player's VFS."""
     item = next(
@@ -511,11 +502,17 @@ def buy_software(state: GameState, software_name: str, version: int = 1) -> dict
 
     state.player.balance -= item["price"]
 
-    # Remove old version if present
+    # Remove old version if present. Starting-kit files are named like
+    # "log_deleter.exe", so compare with underscores read as spaces.
+    wanted = _normalise_tool_name(software_name)
     state.vfs.files = [
         f
         for f in state.vfs.files
-        if not (software_name.lower() in f.filename.lower() and f.version < version)
+        if not (
+            f.software_type != SoftwareType.NONE
+            and wanted in _normalise_tool_name(f.filename)
+            and f.version < version
+        )
     ]
 
     # .exe files get their exe_name as filename, others get "Name v1.0"
@@ -580,9 +577,12 @@ def buy_gateway(state: GameState, gateway_name: str) -> dict:
     state.gateway.modem_speed = gw_spec["modem"]
     state.gateway.memory_gq = gw_spec["memory"] // 4 # Basic heuristic: 1/4 of total is RAM
     state.gateway.storage_gq = gw_spec["memory"]
-    state.gateway.psu_capacity = gw_spec["psu"]
-    state.gateway.cooling_power = gw_spec["cooling"]
+    # A new case keeps a better PSU or cooler the player already bought.
+    state.gateway.psu_capacity = max(state.gateway.psu_capacity, gw_spec["psu"])
+    state.gateway.cooling_power = max(state.gateway.cooling_power, gw_spec["cooling"])
     state.vfs.total_memory_gq = gw_spec["memory"]
+    # storage_capacity is what the Hardware app and the VFS block map read.
+    state.gateway.storage_capacity = gw_spec["memory"]
 
     log.info(
         "Upgraded to %s (cost %dc, trade-in %dc)", gateway_name, net_cost, trade_in
@@ -704,4 +704,8 @@ def buy_memory(state: GameState, model: str) -> dict:
 
     state.player.balance -= cost
     state.gateway.memory_gq = amount
+    # Memory adds storage space for programs and files. memory_gq on its own
+    # is read by nothing, so the purchase used to change nothing.
+    from core.vfs import VirtualFileSystem
+    VirtualFileSystem.upgrade_memory(state, state.vfs.total_memory_gq + amount)
     return {"success": True, "memory": model, "cost": cost}
