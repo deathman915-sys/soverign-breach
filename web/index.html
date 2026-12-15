@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div id="desktop" data-backdrop="grid" oncontextmenu="showDesktopMenu(event)">
+    <div id="desktop" data-backdrop="grid" inert oncontextmenu="showDesktopMenu(event)">
         <div id="desktop-mark"><div class="mark-glyph">S//B</div><div class="mark-sub">SOVEREIGN SHELL</div></div>
 
         <!-- Top status bar -->
@@ -18,32 +18,32 @@
             <div class="hud-segment">
                 <div class="hud-cell hud-brand" title="Sovereign Breach">S//B</div>
                 <div class="hud-cell"><span class="status-dot"></span><span id="player-handle">AGENT</span></div>
-                <div class="hud-cell balance hud-clickable" onclick="openApp('finance')" title="Open finance"><span class="hud-label">CREDITS</span><span id="player-balance">0</span></div>
+                <div class="hud-cell balance hud-clickable" role="button" tabindex="0" onclick="openApp('finance')" title="Open finance"><span class="hud-label">CREDITS</span><span id="player-balance">0</span></div>
                 <div class="hud-cell"><span class="hud-label">LINK</span><span id="connection-status">LOCAL: 127.0.0.1</span></div>
                 <div class="hud-cell"><span id="neuromancer-display"></span></div>
             </div>
             <div class="hud-segment right">
-                <div class="hud-cell hud-clickable" onclick="openApp('news')" title="Open news"><span id="clock-display">00:00:00, 24 Mar 2010</span></div>
+                <div class="hud-cell hud-clickable" role="button" tabindex="0" onclick="openApp('news')" title="Open news"><span id="clock-display">00:00:00, 24 Mar 2010</span></div>
                 <div class="hud-cell">
                     <span class="hud-label">SIM</span>
                     <div class="speed-controls">
-                        <button class="speed-btn" onclick="setSpeed(0)" title="Pause (Space)">||</button>
-                        <button class="speed-btn" onclick="setSpeed(1)" title="Normal speed">&gt;</button>
-                        <button class="speed-btn" onclick="setSpeed(3)" title="Fast">&gt;&gt;</button>
-                        <button class="speed-btn" onclick="setSpeed(8)" title="Fastest">&gt;&gt;&gt;</button>
+                        <button class="speed-btn" onclick="setSpeed(0)" title="Pause (Space)" aria-label="Pause">||</button>
+                        <button class="speed-btn" onclick="setSpeed(1)" title="Normal speed" aria-label="Normal speed">&gt;</button>
+                        <button class="speed-btn" onclick="setSpeed(3)" title="Fast" aria-label="Fast">&gt;&gt;</button>
+                        <button class="speed-btn" onclick="setSpeed(8)" title="Fastest" aria-label="Fastest">&gt;&gt;&gt;</button>
                     </div>
                 </div>
             </div>
 
             <!-- Trace meter, shown while a trace is running -->
-            <div id="trace-indicator" class="hidden">
+            <div id="trace-indicator" class="hidden" role="alert" aria-live="assertive">
                 <div class="trace-title"><span>TRACE IN PROGRESS</span><span>DISCONNECT NOW</span></div>
                 <div class="trace-track"><div id="trace-bar-fill"></div></div>
             </div>
         </div>
 
         <!-- Launcher rail, filled from the installed apps after login -->
-        <div id="launcher-rail"></div>
+        <div id="launcher-rail" role="toolbar" aria-label="Programs"></div>
 
         <!-- Windows Container -->
         <div id="windows-container"></div>
@@ -52,18 +52,18 @@
     <div class="crt-overlay"></div>
 
     <!-- Notification Stack -->
-    <div id="notif-stack"></div>
+    <div id="notif-stack" role="status" aria-live="polite"></div>
 
     <!-- Launcher menu -->
-    <div id="start-menu">
+    <div id="start-menu" role="dialog" aria-label="Programs">
         <div class="start-header">SOVEREIGN SHELL<span class="start-sub">installed programs</span></div>
         <input id="start-filter" type="text" placeholder="type to filter..." autocomplete="off" spellcheck="false">
         <div id="start-apps"></div>
     </div>
 
     <!-- Dock -->
-    <div id="taskbar">
-        <button id="start-btn" onclick="toggleStartMenu()" title="Programs">APPS</button>
+    <div id="taskbar" inert>
+        <button id="start-btn" onclick="toggleStartMenu()" title="Programs" aria-haspopup="true" aria-expanded="false">APPS</button>
         <div id="taskbar-buttons"></div>
         <div class="taskbar-spacer"></div>
         <div class="taskbar-clock" id="taskbar-clock">00:00:00</div>
@@ -71,19 +71,19 @@
     </div>
 
     <!-- Desktop Context Menu -->
-    <div id="desktop-menu" class="hidden">
+    <div id="desktop-menu" class="hidden" role="menu">
         <div class="start-header">WORKSPACE</div>
         <div class="menu-items">
-            <div class="start-item" onclick="openApp('map')">World map</div>
-            <div class="start-item" onclick="openApp('memory_banks')">Memory banks</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="openApp('map')">World map</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="openApp('memory_banks')">Memory banks</div>
             <div class="menu-sep"></div>
-            <div class="start-item" onclick="closeAllWindows()">Close all windows</div>
-            <div class="start-item" onclick="resetWorkspace()">Reset layout</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="closeAllWindows()">Close all windows</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="resetWorkspace()">Reset layout</div>
             <div class="menu-sep"></div>
             <div class="start-header">BACKDROP</div>
-            <div class="start-item" onclick="setBackground('grid')">Grid</div>
-            <div class="start-item" onclick="setBackground('rings')">Rings</div>
-            <div class="start-item" onclick="setBackground(null)">Plain</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="setBackground('grid')">Grid</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="setBackground('rings')">Rings</div>
+            <div class="start-item" role="menuitem" tabindex="0" onclick="setBackground(null)">Plain</div>
         </div>
     </div>
 

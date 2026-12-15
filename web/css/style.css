@@ -64,6 +64,13 @@ input, button, select, textarea { font-family: inherit; }
 
 .hidden { display: none !important; }
 
+/* Keyboard focus: every control shows where the keyboard is, mouse clicks do not. */
+:focus-visible { outline: 1px solid var(--sb-signal); outline-offset: 2px; }
+.rail-btn:focus-visible, .taskbar-btn:focus-visible, .speed-btn:focus-visible,
+#start-btn:focus-visible, .win-btn:focus-visible, .start-item:focus-visible { outline-offset: -2px; }
+button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
+[role="menuitem"]:focus:not(:focus-visible) { outline: none; }
+
 /* ------------------------------------------------------------------ */
 /* Desktop backdrop                                                     */
 /* ------------------------------------------------------------------ */
@@ -280,6 +287,14 @@ input, button, select, textarea { font-family: inherit; }
     border-radius: 0 !important; box-shadow: 0 0 10px var(--sb-signal-soft) !important;
 }
 .leaflet-tooltip-top.hacker-tooltip::before { border-top-color: var(--sb-signal) !important; }
+.leaflet-control-attribution {
+    background: rgba(5, 9, 11, 0.72) !important;
+    color: var(--sb-text-dim) !important;
+    font-family: var(--sb-font) !important;
+    font-size: 9px !important; letter-spacing: 0;
+    padding: 1px 6px !important;
+}
+.leaflet-control-attribution a { color: var(--sb-signal) !important; }
 
 /* Buttons used by the app screens and the server screens */
 .menu-btn {

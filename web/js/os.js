@@ -92,6 +92,7 @@ async function initLogin() {
     const retireBtn = document.getElementById('login-retire');
     restoreBackground();
     playBootLog();
+    if (nameInput) nameInput.focus();
     [nameInput, codeInput].forEach(inp => {
         if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && proceedBtn) proceedBtn.click(); });
     });
@@ -225,6 +226,8 @@ function playBootLog() {
 async function initOS() {
     const login = document.getElementById('login-screen');
     if (login) login.style.display = 'none';
+    // The desktop starts inert behind the login screen; let the keyboard in now.
+    ['desktop', 'taskbar'].forEach(id => { const el = document.getElementById(id); if (el) el.removeAttribute('inert'); });
     try {
         gameState = await eel.get_game_state()();
         updateHUD(); buildStartMenu(); buildLauncherRail();
@@ -290,6 +293,8 @@ async function buildStartMenu() {
             apps.forEach(app => {
                 const item = document.createElement('div');
                 item.className = 'start-item';
+                item.setAttribute('role', 'menuitem');
+                item.tabIndex = 0;
                 item.innerHTML = `<div class="start-icon">${app.icon}</div><span>${app.name}</span>`;
                 item.onclick = (e) => { e.stopPropagation(); openApp(app.app_id); closeStartMenu(); };
                 container.appendChild(item);
@@ -304,7 +309,7 @@ function toggleStartMenu() {
     startMenuOpen = !startMenuOpen;
     const menu = document.getElementById('start-menu');
     const btn = document.getElementById('start-btn');
-    if (btn) btn.classList.toggle('open', startMenuOpen);
+    if (btn) { btn.classList.toggle('open', startMenuOpen); btn.setAttribute('aria-expanded', String(startMenuOpen)); }
     if (menu) {
         if (startMenuOpen) buildStartMenu();
         menu.classList.toggle('open', startMenuOpen);
@@ -316,7 +321,7 @@ function toggleStartMenu() {
 function closeStartMenu() {
     startMenuOpen = false;
     const menu = document.getElementById('start-menu'); if (menu) menu.classList.remove('open');
-    const btn = document.getElementById('start-btn'); if (btn) btn.classList.remove('open');
+    const btn = document.getElementById('start-btn'); if (btn) { btn.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); }
 }
 
 // Typing in the launcher menu hides programs whose name doesn't match;
@@ -367,6 +372,8 @@ async function buildLauncherRail() {
                 btn.className = 'rail-btn';
                 btn.dataset.app = app.app_id;
                 btn.dataset.label = app.name;
+                btn.title = app.name;
+                btn.setAttribute('aria-label', app.name);
                 btn.textContent = app.icon;
                 btn.onclick = () => openApp(app.app_id);
                 btn.onmouseenter = () => showRailTip(btn);
@@ -392,6 +399,16 @@ function markRunningApps() {
     document.querySelectorAll('#launcher-rail .rail-btn').forEach(b => b.classList.toggle('running', !!openWindows[b.dataset.app]));
 }
 
+// role=button / role=menuitem elements are divs with an onclick; let Enter and
+// Space activate them the way a real <button> would.
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('[role="button"], [role="menuitem"]')) return;
+    e.preventDefault();
+    t.click();
+});
+
 document.addEventListener('click', (e) => {
     const menu = document.getElementById('start-menu'), btn = document.getElementById('start-btn');
     if (startMenuOpen && menu && !menu.contains(e.target) && e.target !== btn) closeStartMenu();
@@ -416,6 +433,9 @@ async function openApp(appId) {
         const win = document.createElement('div');
         win.className = 'app-window open';
         win.id = `window-${appId}`;
+        win.setAttribute('role', 'dialog');
+        win.setAttribute('aria-label', appDef.name);
+        win.tabIndex = -1;
 
         // Positions are inside #windows-container, which already sits between
         // the status bar, the launcher rail and the dock.
@@ -781,7 +801,7 @@ async function initMapApp(data) {
 
     try {
         const container = document.getElementById('map-app-container'); if (!container) return;
-        mapInstance = L.map('map-app-container', { center:[30,0], zoom:2, attributionControl:false, maxBounds: [[-85, -280], [85, 280]], maxBoundsViscosity: 1.0 });
+        mapInstance = L.map('map-app-container', { center:[30,0], zoom:2, attributionControl:true, maxBounds: [[-85, -280], [85, 280]], maxBoundsViscosity: 1.0 });
         
         // Phase 24: Resilient Geometry
         const resizeObserver = new ResizeObserver(() => {
@@ -789,9 +809,20 @@ async function initMapApp(data) {
         });
         resizeObserver.observe(container);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { 
+        // Esri Dark Gray Canvas: keyless dark basemap. The old CARTO dark_all URL
+        // now answers 200 with an "API KEY REQUIRED" placeholder tile.
+        const mapAttribution = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
             noWrap: true, // RESTORE SINGULARITY: No horizontal world repeats
-            bounds: [[-85, -180], [85, 180]]
+            bounds: [[-85, -180], [85, 180]],
+            attribution: mapAttribution,
+            maxZoom: 16
+        }).addTo(mapInstance);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+            noWrap: true,
+            bounds: [[-85, -180], [85, 180]],
+            attribution: mapAttribution,
+            maxZoom: 16
         }).addTo(mapInstance);
         
         lastMapNodes.forEach(n => {
@@ -1209,9 +1240,13 @@ function playUISound(type) {
 document.addEventListener('mousedown', (e) => { if (e.target.tagName === 'BUTTON' || e.target.classList.contains('start-item') || e.target.classList.contains('menu-btn')) playUISound('click'); });
 document.addEventListener('keydown', async (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    // A focused button/role=button keeps Enter and Space for itself.
+    const onControl = !!(e.target.closest && e.target.closest('button, a, select, [role="button"], [role="menuitem"]'));
     if (e.key === 'Escape') { const topWinId = Object.keys(openWindows).sort((a, b) => parseInt(openWindows[b].el.style.zIndex) - parseInt(openWindows[a].el.style.zIndex))[0]; if (topWinId) closeApp(topWinId); }
-    if (e.code === 'Space') { e.preventDefault(); const currentSpeed = gameState?.clock?.speed_multiplier || 1; await setSpeed(currentSpeed > 0 ? 0 : 1); showNotification(currentSpeed > 0 ? "Simulation Paused" : "Simulation Resumed", "info"); }
-    if (e.key === 'Tab') { e.preventDefault(); const ids = Object.keys(openWindows).sort((a, b) => parseInt(openWindows[a].el.style.zIndex) - parseInt(openWindows[b].el.style.zIndex)); if (ids.length > 1) focusWindow(ids[0]); }
+    if (e.code === 'Space' && !onControl) { e.preventDefault(); const currentSpeed = gameState?.clock?.speed_multiplier || 1; await setSpeed(currentSpeed > 0 ? 0 : 1); showNotification(currentSpeed > 0 ? "Simulation Paused" : "Simulation Resumed", "info"); }
+    // Ctrl+Tab cycles open windows. Plain Tab belongs to the browser: it moves
+    // keyboard focus, and intercepting it trapped focus on <body> for good.
+    if (e.key === 'Tab' && e.ctrlKey) { e.preventDefault(); const ids = Object.keys(openWindows).sort((a, b) => parseInt(openWindows[a].el.style.zIndex) - parseInt(openWindows[b].el.style.zIndex)); if (ids.length > 1) focusWindow(ids[0]); }
     if (e.altKey && e.key >= '1' && e.key <= '9') { const index = parseInt(e.key) - 1, ids = Object.keys(openWindows); if (ids[index]) focusWindow(ids[index]); }
 });
 

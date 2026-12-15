@@ -8,7 +8,7 @@ class TutorialApp(BaseApp):
     app_id = "tutorial"
     name = "Tutorial"
     category = "tools"
-    icon = "T"
+    icon = "?"
     window_size = (500, 400)
     exe_filename = "tutorial.exe"
 
