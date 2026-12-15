@@ -3,15 +3,17 @@ name = "sovereign-breach"
 version = "0.6.0"
 description = "High-fidelity hacking simulation bridging Uplink and Onlink legacy."
 requires-python = ">=3.12"
-dependencies = [
-    "eel",
-    "PySide6",
-    "pytest",
-]
 authors = [
     { name = "Architect" }
 ]
+dependencies = [
+    "eel",
+]
 
+[project.optional-dependencies]
+# Only needed for the old Qt front end in legacy_qt/
+legacy-qt = ["PySide6"]
+dev = ["pytest", "ruff"]
 [tool.setuptools.packages.find]
 include = ["core*"]
 
@@ -24,7 +26,8 @@ exclude = [
     "__pycache__",
     ".venv",
     "web",
-    "prototypes"
+    "prototypes",
+    "legacy_web"
 ]
 
 [tool.ruff.lint]

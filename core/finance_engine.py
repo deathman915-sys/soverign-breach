@@ -53,7 +53,13 @@ def get_player_accounts(state: GameState) -> list[dict]:
 
 def _sync_player_balance(state: GameState) -> None:
     """Helper to keep state.player.balance as the sum of all player bank accounts."""
-    state.player.balance = sum(a.balance for a in state.bank_accounts if a.is_player)
+    player_accounts = [a for a in state.bank_accounts if a.is_player]
+    if not player_accounts:
+        # A new agent has no bank account yet; their money (the starting
+        # balance and mission pay) lives in player.balance alone. Summing an
+        # empty list here used to wipe it to 0 every 200 ticks.
+        return
+    state.player.balance = sum(a.balance for a in player_accounts)
     _sync_player_hotness(state)
 
 

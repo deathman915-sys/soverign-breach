@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import pytest
 
+from core import constants as C
 from core.connection_manager import attempt_password, connect, disconnect
 from core.game_state import Computer, ComputerScreen, GameState, NodeType
 
@@ -153,7 +154,7 @@ class TestAttemptPassword:
             ip="10.0.0.1",
             name="Target",
             computer_type=NodeType.INTERNAL_SRV,
-            screens=[ComputerScreen(screen_type=1, data1="rose")],
+            screens=[ComputerScreen(screen_type=C.SCREEN_PASSWORDSCREEN, data1="rose")],
         )
         state.connection.target_ip = "10.0.0.1"
         state.connection.is_active = True

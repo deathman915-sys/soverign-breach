@@ -101,6 +101,7 @@ class TestScreenTypes:
             )
             if has_fs:
                 comp.files.append(DataFile(filename="test.dat", size=2, file_type=1))
+                world.player.known_passwords[ip] = comp.accounts.get("admin", "")  # log in first
                 rc.connect(ip)
                 rc.navigate_screen(ip, C.SCREEN_FILESERVERSCREEN)
                 state = rc.get_remote_state(ip)

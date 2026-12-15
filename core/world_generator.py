@@ -113,8 +113,9 @@ def _add_core_servers(state: GameState, rng: random.Random):
             for st in special_screens:
                 comp.screens.append(ComputerScreen(screen_type=st))
 
-        # Special Files
+        # Special Files (and a File Server screen so the player can reach them)
         if special_files:
+            comp.screens.append(ComputerScreen(screen_type=C.SCREEN_FILESERVERSCREEN))
             for f in special_files:
                 comp.files.append(DataFile(filename=f["name"], size=f["size"], file_type=f.get("type", 1)))
 
@@ -307,6 +308,7 @@ def _generate_corporate_network(state: GameState, rng: random.Random):
             ComputerScreen(screen_type=C.SCREEN_PASSWORDSCREEN, data1="rose")
         )
         internal.screens.append(ComputerScreen(screen_type=C.SCREEN_MENUSCREEN))
+        internal.screens.append(ComputerScreen(screen_type=C.SCREEN_FILESERVERSCREEN))
         internal.screens.append(ComputerScreen(screen_type=C.SCREEN_LOGSCREEN))
         internal.screens.append(ComputerScreen(screen_type=C.SCREEN_CONSOLESCREEN))
 

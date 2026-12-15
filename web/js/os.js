@@ -568,8 +568,28 @@ function renderLinksScreen(el, s) {
 }
 
 function renderPasswordScreen(el, s) {
-    el.innerHTML = `<div style="padding:40px; text-align:center;"><div style="color:var(--red); font-weight:bold;">PASSWORD REQUIRED</div><div style="color:var(--text-dim); font-size:9px; margin-top:10px;">${s.hint || ''}</div></div>`;
+    el.innerHTML = `<div style="padding:40px; text-align:center;"><div style="color:var(--red); font-weight:bold;">PASSWORD REQUIRED</div><div style="color:var(--text-dim); font-size:9px; margin:10px 0;">${s.hint || ''}</div><input id="remote-password-input" type="password" onkeydown="if(event.key==='Enter')submitRemotePassword()" style="background:#000; border:1px solid #00aaff; color:#fff; padding:6px; font-family:monospace;" /> <button class="menu-btn" onclick="submitRemotePassword()">LOG IN</button> <button class="menu-btn" onclick="runPasswordBreaker()">RUN PASSWORD BREAKER</button></div>`;
 }
+
+// --- Server actions used by the screens the backend renders -------------
+async function submitRemotePassword() {
+    const input = document.getElementById('remote-password-input');
+    if (!input || !currentRemoteIp) return;
+    const res = await eel.submit_password(currentRemoteIp, input.value)();
+    if (res.success) { showNotification("Access granted", "info"); refreshRemote(); }
+    else { showNotification(res.error || "Access denied", "critical"); input.value = ''; input.focus(); }
+}
+async function runServerTool(toolName, targetType, targetId, label) {
+    if (!currentRemoteIp) return;
+    const res = await eel.execute_hack(currentRemoteIp, toolName, targetType, String(targetId))();
+    if (res.success) showNotification(`${label}...`, "info");
+    else showNotification(res.msg || res.error || "Failed", "critical");
+    refreshRemote();
+}
+function runPasswordBreaker() { return runServerTool('Password Breaker', 'password', 'admin', 'Password Breaker running'); }
+function serverCopyFile(name) { return runServerTool('File Copier', 'file', name, `Copying ${name}`); }
+function serverDeleteFile(name) { return runServerTool('File Deleter', 'file', name, `Deleting ${name}`); }
+function deleteRemoteLog(idx) { return runServerTool('Log Deleter', 'log', idx, 'Deleting log entry'); }
 
 function renderConsoleScreen(el, s) {
     el.innerHTML = `<div style="padding:15px; background:#000; height:100%; font-family:monospace; color:var(--green);">${s.cwd || '~'}</div>`;
@@ -671,7 +691,12 @@ async function refreshRemote() {
         document.getElementById('srv-name').textContent = data.server.name; document.getElementById('srv-ip').textContent = data.server.ip;
         const sec = data.server.security; ['proxy','firewall','monitor','encrypter'].forEach(s => updateSecurityStackBar(s, sec[s]));
         const trace = document.getElementById('trace-indicator-remote'); if (trace) { if (data.trace_active) { trace.classList.remove('hidden'); document.getElementById('trace-fill-remote').style.width = data.trace_progress + '%'; } else trace.classList.add('hidden'); }
-        const s = data.current_screen; if (s) { if (s.html) content.innerHTML = s.html; else switch(s.type) { case 'menu': renderMenuScreen(content, s); break; case 'file_server': renderFileServerScreen(content, s); break; case 'logs': renderLogScreen(content, s); break; case 'bbs': renderBBSScreen(content, s); break; case 'links': renderLinksScreen(content, s); break; case 'academic': renderRecordScreen(content, s, "ACADEMIC", "cyan"); break; case 'criminal': renderRecordScreen(content, s, "CRIMINAL", "red"); break; case 'social_security': renderRecordScreen(content, s, "SOCSEC", "green"); break; case 'medical': renderRecordScreen(content, s, "MEDICAL", "orange"); break; case 'password': renderPasswordScreen(content, s); break; case 'console': renderConsoleScreen(content, s); break; } }
+        const s = data.current_screen; if (s) {
+            // innerHTML does not run <script> tags, so keep screen data here for viewRecord/modifyLogPrompt.
+            if (s.recordbank) window._recordData = s.recordbank;
+            if (s.logs) window._logData = s.logs;
+            // Only redraw when the screen changed, so typing in a field isn't wiped by task updates.
+            if (s.html) { if (content._lastHtml !== s.html) { content.innerHTML = s.html; content._lastHtml = s.html; } } else switch(s.type) { case 'menu': renderMenuScreen(content, s); break; case 'file_server': renderFileServerScreen(content, s); break; case 'logs': renderLogScreen(content, s); break; case 'bbs': renderBBSScreen(content, s); break; case 'links': renderLinksScreen(content, s); break; case 'academic': renderRecordScreen(content, s, "ACADEMIC", "cyan"); break; case 'criminal': renderRecordScreen(content, s, "CRIMINAL", "red"); break; case 'social_security': renderRecordScreen(content, s, "SOCSEC", "green"); break; case 'medical': renderRecordScreen(content, s, "MEDICAL", "orange"); break; case 'password': renderPasswordScreen(content, s); break; case 'console': renderConsoleScreen(content, s); break; } }
     } catch (e) { console.error("OS: refreshRemote failure", e); }
 }
 
@@ -719,7 +744,7 @@ function renderLogScreen(el, s) {
                             <span style="color:var(--cyan); cursor:pointer; text-align:right;" onclick="interactWithIP('${log_entry.from}')">${log_entry.from}</span>
                         </div>
                         <div style="margin-left:15px; display:flex; gap:5px;">
-                            <button class="menu-btn" style="font-size:7px; padding:2px 4px;" onclick="modifyLogPrompt('${log_entry.from}', ${i})">MOD</button>
+                            <button class="menu-btn" style="font-size:7px; padding:2px 4px;" onclick="modifyLogPrompt(${log_entry.index ?? i})">MOD</button>
                             <button class="menu-btn" style="font-size:7px; padding:2px 4px; background:#300; border-color:#500;" onclick="recoverLog(${i})">REC</button>
                         </div>
                     </div>`).join('') || '<div style="color:var(--text-dim); text-align:center; padding:20px;">No entries found.</div>'}
@@ -727,12 +752,12 @@ function renderLogScreen(el, s) {
         </div>`; 
 }
 
-async function modifyLogPrompt(from, idx) {
-    const newIp = prompt("New Source IP:", from);
-    const newSub = prompt("New Subject:", "Connection closed");
-    if (newIp && newSub) {
+async function modifyLogPrompt(idx) {
+    const entry = (window._logData || []).find(l => l.index === idx);
+    const newIp = prompt("New Source IP:", entry ? entry.from : "");
+    if (newIp) {
         try {
-            const res = await eel.modify_log(currentRemoteIp, idx, newIp, newSub)();
+            const res = await eel.modify_log(currentRemoteIp, idx, newIp)();
             if (res.success) { showNotification("Log entry altered", "info"); refreshRemote(); }
             else showNotification("Failed to alter log", "critical");
         } catch(e) {}
@@ -822,15 +847,14 @@ async function renderFinance(el, data) {
     }
 }
 async function renderHardware(el, data) {
-    data = await eel.get_hardware_status()();
-
-    const gw = data.gateway || data;
+    data = data || {};
+    const gw = data;
     const heatPct = Math.min(100, ((gw.heat || 0) / (gw.max_heat || 90)) * 100).toFixed(1);
     const powerPct = gw.psu_capacity > 0 ? ((gw.power_draw / gw.psu_capacity) * 100).toFixed(1) : 0;
     const tasks = data.tasks || [], vfsMap = data.vfs_map || [];
-    const ramUsed = (data.ram_used || 0), ramTotal = (data.memory_gq || 8);
+    const ramUsed = (data.ram_used || 0), ramTotal = (data.ram_slots || 8);
     const ramPct = ((ramUsed / ramTotal) * 100).toFixed(1);
-    const storageUsed = (data.storage_used || 0), storageTotal = (data.storage_gq || 24);
+    const storageUsed = (data.storage_used || 0), storageTotal = (data.storage_capacity || 24);
     const storagePct = ((storageUsed / storageTotal) * 100).toFixed(1);
     
     // Thermal Color Logic
@@ -889,14 +913,22 @@ async function renderHardware(el, data) {
         </div></div></div>`;
 }
 
-async function setCPUOC(id, val) { try { await eel.set_cpu_overclock(id, parseInt(val))(); refreshApp('hardware'); } catch(e) {} }
-async function setRAMOC(val) { try { await eel.set_ram_overclock(parseInt(val))(); refreshApp('hardware'); } catch(e) {} }
-async function defragVFS() { try { const res = await eel.defrag_vfs()(); if (res.success) { showNotification("VFS Optimized", "info"); refreshApp('hardware'); } else showNotification("Defrag Failed", "critical"); } catch(e) {} }
+// Sliders are in percent (100 = stock); the engine takes a multiplier (1.0 = stock).
+async function setCPUOC(id, val) { try { await eel.set_cpu_overclock(id, parseInt(val) / 100)(); refreshApp('hardware'); } catch(e) {} }
+async function setRAMOC(val) { try { await eel.set_ram_overclock(parseInt(val) / 100)(); refreshApp('hardware'); } catch(e) {} }
 async function nukeGateway() { if (!confirm("CRITICAL WARNING: This will permanently destroy all data and melt your gateway. Continue?")) return; if (!confirm("ARE YOU ABSOLUTELY SURE?")) return; try { await eel.gateway_nuke()(); } catch(e) {} }
 
 
 function renderRankings(el, data) { const r = data.rankings || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--cyan); font-weight:bold; margin-bottom:15px;">AGENT RANKINGS</div>${r.map((a, i) => `<div style="display:flex; justify-content:space-between; padding:6px; border-bottom:1px solid #111; ${a.is_player?'background:rgba(0,170,255,0.1);':''}"> <span style="color:${a.is_player?'var(--cyan)':'#888'}">${i+1}. ${a.name}</span><span style="color:var(--green);">${a.rating}</span></div>`).join('')}</div>`; }
-function renderMessages(el, data) { const m = data.messages || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;">${m.map(msg => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; cursor:pointer;"><div style="display:flex; justify-content:space-between; font-weight:bold;"><span>${msg.from}</span><span style="color:var(--text-dim);">Tick ${msg.created_at_tick}</span></div><div style="color:var(--yellow);">${msg.subject}</div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center;">Inbox empty</div>'}</div>`; }
+function renderMessages(el, data) {
+    const m = (data.messages || []).slice().reverse(); window._messageData = m;
+    el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;">${m.map((msg, i) => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; cursor:pointer; ${msg.is_read ? 'opacity:0.6;' : ''}" onclick="openMessage(${i})"><div style="display:flex; justify-content:space-between; font-weight:bold;"><span>${msg.is_read ? '' : '\u25CF '}${msg.from}</span><span style="color:var(--text-dim);">Tick ${msg.created_at_tick}</span></div><div style="color:var(--yellow);">${msg.subject}</div><div id="msg-body-${i}" style="display:none; white-space:pre-wrap; color:#ccc; margin-top:8px; font-size:10px; border-top:1px solid #222; padding-top:8px;"></div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center;">Inbox empty</div>'}</div>`;
+}
+async function openMessage(i) {
+    const msg = (window._messageData || [])[i], body = document.getElementById(`msg-body-${i}`); if (!msg || !body) return;
+    const open = body.style.display === 'none'; body.style.display = open ? 'block' : 'none'; body.textContent = msg.body || '';
+    if (open && !msg.is_read) { msg.is_read = true; try { await eel.mark_message_read(msg.id)(); } catch (e) {} }
+}
 function renderLogistics(el, data) { const m = data.manifests || []; el.innerHTML = `<div style="padding:15px; height:100%; overflow-y:auto;"><div style="color:var(--yellow); font-weight:bold; margin-bottom:10px;">GLOBAL SHIPMENTS</div>${m.map(x => `<div style="border:1px solid #222; padding:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; background:rgba(0,10,20,0.3);"><div><div style="color:#fff; font-weight:bold;">${x.cargo}</div><div style="color:var(--text-dim); font-size:9px;">${x.origin} -> ${x.destination}</div><div style="color:var(--cyan); font-size:8px; margin-top:4px;">Carrier: ${x.carrier} | Sec: ${x.security.toFixed(1)}</div></div><div style="text-align:right;"><div style="color:var(--orange); font-weight:bold;">${(x.progress*100).toFixed(1)}%</div><div style="color:var(--text-dim); font-size:8px;">${x.vehicle_type}</div>${x.vehicle_ip ? `<button class="menu-btn" style="font-size:7px; padding:1px 4px; margin-top:4px;" onclick="interactWithIP('${x.vehicle_ip}')">HACK VEHICLE</button>` : ''}</div></div>`).join('') || '<div style="color:var(--text-dim); text-align:center; padding-top:20px;">No shipments currently tracked.</div>'}</div>`; }
 function renderTerminal(el, data) { const prompt = (data && data.prompt) || 'terminal'; el.innerHTML = `<div style="padding:15px; font-family:monospace; height:100%; display:flex; flex-direction:column;"><div id="terminal-output" style="flex:1; overflow-y:auto; color:#aaa;">Welcome to Onlink Terminal.</div><div style="display:flex; margin-top:5px;"><span style="color:var(--green); margin-right:5px;">${prompt}</span><input id="terminal-input" style="flex:1; background:transparent; border:none; color:#fff; outline:none;" onkeydown="if(event.key==='Enter')execTerminalCmd()" autofocus /></div></div>`; }
 
@@ -949,11 +981,26 @@ async function serverBuyModular(type, model) {
     if (res.success) { refreshApp('store'); refreshApp('hardware'); }
 }
 
-function renderMissions(el, data) { const available = (data.available || []).concat(data.active || []); el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,10,20,0.4);"><div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; border-bottom:1px solid #222; padding-bottom:5px;">MISSION BOARD</div>${available.map(m => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.3);"><div style="color:#fff; font-size:11px;">${m.employer || m.type}: ${m.description || ''}</div><div style="color:var(--green); font-size:9px;">Payment: ${m.payment}c</div></div>`).join('') || '<div style="color:#333; text-align:center;">No missions available</div>'}</div>`; }
+function renderMissions(el, data) {
+    const active = data.active || [], available = data.available || [];
+    const card = (m, btn) => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.3); display:flex; justify-content:space-between; align-items:center; gap:10px;"><div><div style="color:#fff; font-size:11px;">${m.employer || m.type}: ${m.description || ''}</div><div style="color:var(--green); font-size:9px;">Payment: ${m.payment}c${m.target_ip ? ` | Target: <span style="color:var(--cyan); cursor:pointer;" onclick="interactWithIP('${m.target_ip}')">${m.target_ip}</span>` : ''}</div></div>${btn}</div>`;
+    el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,10,20,0.4);">
+        <div style="color:var(--yellow); font-weight:bold; margin-bottom:10px; border-bottom:1px solid #222; padding-bottom:5px;">ACTIVE CONTRACTS</div>
+        ${active.map(m => card(m, `<button class="menu-btn" style="font-size:9px;" onclick="completeMission(${m.id})">COMPLETE</button>`)).join('') || '<div style="color:#333; text-align:center; margin-bottom:10px;">No active contracts</div>'}
+        <div style="color:var(--cyan); font-weight:bold; margin:15px 0 10px; border-bottom:1px solid #222; padding-bottom:5px;">MISSION BOARD</div>
+        ${available.map(m => card(m, `<button class="menu-btn" style="font-size:9px;" onclick="serverAcceptMission(${m.id})">ACCEPT</button>`)).join('') || '<div style="color:#333; text-align:center;">No missions available</div>'}
+    </div>`;
+}
+async function completeMission(id) {
+    const res = await eel.complete_mission(id)();
+    if (res.success) showNotification(`Mission complete: +${res.payment}c`, "info");
+    else showNotification(res.error || "Not done yet", "critical");
+    refreshApp('missions'); refreshApp('messages');
+}
 function renderNews(el, data) { const articles = data.news || []; el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,5,10,0.8);"><div style="color:var(--cyan); font-weight:bold; margin-bottom:10px;">NEWS FEED</div>${articles.map(a => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.4);"><div style="color:#fff; font-size:11px;">${a.headline}</div><div style="color:var(--text-dim); font-size:9px;">${a.date}</div></div>`).join('') || '<div style="color:#333; text-align:center;">No news</div>'}</div>`; }
 
 function renderTutorial(el, data) {
-    const steps = [ { title: "Welcome, Agent", text: "Welcome to Sovereign Breach. This tutorial will guide you through your first operation.<br><br>Objective: Discover a target, bounce your connection, and gain access.", action: "Click NEXT to begin." }, { title: "Phase 1: The Backbone", text: `Your journey starts at InterNIC. Open the <b>MAP</b>, locate <b>InterNIC</b> (${data.internic_ip}), and double-click to connect.`, action: "Connect to InterNIC." }, { title: "Phase 2: Discovery", text: "Navigate to the <b>LINKS</b> screen on InterNIC. Click a link to save its IP to your map.", action: "Open the LINKS screen." }, { title: "Phase 3: Stealth", text: "Use the <b>MAP</b> to click on nodes and add them as <b>hops</b> in your bounce chain. A dotted line should appear.", action: "Add a hop to your bounce chain." }, { title: "Phase 4: Breach", text: "Encounter a password? Load <b>Password Breaker</b> from <b>Memory Banks</b> into RAM, then click the password field.", action: "Start a Password Breaker task." }, { title: "Phase 5: Cleanup", text: "Every action leaves a trace. Load <b>Log Deleter</b>, go to <b>LOGS</b>, and wipe your entry.", action: "Start a Log Deleter task." }, { title: "Tutorial Complete", text: "Training complete. You can now delete <b>tutorial.exe</b> from your <b>Memory Banks</b>.<br><br>Good luck.", action: "Tutorial Finished." } ];
+    const steps = [ { title: "Welcome, Agent", text: "Welcome to Sovereign Breach. This tutorial will guide you through your first operation.<br><br>Objective: Discover a target, bounce your connection, and gain access.", action: "Click NEXT to begin." }, { title: "Phase 1: The Backbone", text: `Your journey starts at InterNIC. Open the <b>MAP</b>, locate <b>InterNIC</b> (${data.internic_ip}), and double-click to connect.`, action: "Connect to InterNIC." }, { title: "Phase 2: Discovery", text: "Navigate to the <b>LINKS</b> screen on InterNIC. Click a link to save its IP to your map.", action: "Open the LINKS screen." }, { title: "Phase 3: Stealth", text: "Use the <b>MAP</b> to click on nodes and add them as <b>hops</b> in your bounce chain. A dotted line should appear.", action: "Add a hop to your bounce chain." }, { title: "Phase 4: Breach", text: "Encounter a password? Connect to a password-protected server and press <b>RUN PASSWORD BREAKER</b> on its login screen. Once it cracks the password you are logged in.", action: "Start a Password Breaker task." }, { title: "Phase 5: Cleanup", text: "Every action leaves a trace. Go to the server's <b>LOGS</b> screen and press <b>DELETE</b> on the entries that show your IP.", action: "Start a Log Deleter task." }, { title: "Tutorial Complete", text: "Training complete. You can now delete <b>tutorial.exe</b> from your <b>Memory Banks</b>.<br><br>Good luck.", action: "Tutorial Finished." } ];
     let currentStep = 0; const updateUI = () => {
         const s = steps[currentStep]; el.innerHTML = `<div style="padding:20px; display:flex; flex-direction:column; height:100%;"><div style="color:var(--cyan); font-weight:bold; font-size:16px; margin-bottom:10px;">${s.title}</div><div style="color:#ccc; font-size:12px; line-height:1.5; flex:1;">${s.text}</div><div style="border-top:1px solid #222; padding-top:15px; margin-top:15px;"><div id="tutorial-action" style="color:var(--yellow); font-size:10px; margin-bottom:10px; font-family:monospace;">${s.action}</div><button id="tutorial-next" class="menu-btn" style="width:100%;" ${currentStep === 0 || currentStep === steps.length - 1 ? '' : 'disabled'}>NEXT STEP</button></div></div>`;
         document.getElementById('tutorial-next').onclick = () => { if (currentStep < steps.length - 1) { currentStep++; updateUI(); } else closeApp('tutorial'); };

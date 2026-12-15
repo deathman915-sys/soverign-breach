@@ -36,12 +36,34 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_password_html(title: str, hint: str) -> str:
+    def build_password_html(title: str, hint: str, revealed: str = "", length: int = 0, cracking: bool = False) -> str:
+        """Password prompt with a manual entry box and a Password Breaker button.
+
+        While a Password Breaker task runs against this server, the characters it
+        has found so far are shown (unknown characters as underscores).
+        """
+        if cracking:
+            shown = escape(revealed) + "_" * max(0, length - len(revealed))
+            crack = (
+                f'<div style="color:var(--orange); font-family:monospace; font-size:16px; letter-spacing:6px; margin:15px 0;">{shown}</div>'
+                f'<div style="color:var(--text-dim); font-size:9px;">PASSWORD BREAKER RUNNING...</div>'
+            )
+        else:
+            crack = ''
         return (
-            f'<div style="padding:100px 20px; display:flex; flex-direction:column; align-items:center;">'
-            f'<div style="text-align:center;">'
+            f'<div style="padding:60px 20px; display:flex; flex-direction:column; align-items:center;">'
+            f'<div style="text-align:center; width:280px;">'
             f'<div style="color:var(--red); font-weight:bold; font-size:14px; letter-spacing:2px; margin-bottom:10px;">PASSWORD REQUIRED</div>'
-            f'<div style="color:var(--text-dim); font-size:9px;">{escape(hint) if hint else "ENCRYPTION KEY MISMATCH"}</div>'
+            f'<div style="color:var(--text-dim); font-size:9px; margin-bottom:15px;">{escape(hint) if hint else "ENCRYPTION KEY MISMATCH"}</div>'
+            f'<div style="color:var(--cyan); font-size:9px; text-align:left; margin-bottom:3px;">USER: ADMIN</div>'
+            f'<input id="remote-password-input" type="password" placeholder="password" '
+            f'onkeydown="if(event.key===\'Enter\')submitRemotePassword()" '
+            f'style="width:100%; box-sizing:border-box; background:#000; border:1px solid #00aaff; color:#fff; padding:6px; font-family:monospace; outline:none;" />'
+            f'<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">'
+            f'<button class="menu-btn" onclick="submitRemotePassword()">LOG IN</button>'
+            f'<button class="menu-btn" onclick="runPasswordBreaker()">RUN PASSWORD BREAKER</button>'
+            f'</div>'
+            f'{crack}'
             f'</div></div>'
         )
 
@@ -90,8 +112,12 @@ class ScreenHTMLBuilder:
             f'<span style="color:var(--cyan); cursor:pointer;" '
             f'onclick="interactWithIP(\'{escape(log_entry["from"])}\')">{escape(log_entry["from"])}</span>'
             f'<span style="color:var(--text-dim);">{escape(log_entry["time"])}</span>'
+            f'<span style="display:flex; gap:4px;">'
             f'<button class="menu-btn" style="font-size:7px; padding:2px 6px;" '
             f'onclick="modifyLogPrompt({log_entry["index"]})">MODIFY</button>'
+            f'<button class="menu-btn" style="font-size:7px; padding:2px 6px; background:#300; color:#a55;" '
+            f'onclick="deleteRemoteLog({log_entry["index"]})">DELETE</button>'
+            f'</span>'
             f'</div>'
             for log_entry in logs
         )
@@ -156,7 +182,16 @@ class ScreenHTMLBuilder:
 
     @staticmethod
     def build_console_html(cwd: str) -> str:
-        return f'<div style="padding:15px; background:#000; height:100%; font-family:monospace; color:var(--green);">{escape(cwd or "~")}</div>'
+        return (
+            f'<div style="padding:15px; background:#000; height:100%; box-sizing:border-box; display:flex; flex-direction:column; font-family:monospace; color:var(--green);">'
+            f'<div id="console-output" style="flex:1; overflow-y:auto; font-size:10px; color:#aaa;">'
+            f'<div>Remote console. Type <span style="color:var(--green);">help</span> for commands.</div></div>'
+            f'<div style="display:flex; gap:6px; margin-top:6px;">'
+            f'<span>{escape(cwd or "~")}&gt;</span>'
+            f'<input id="console-input" onkeydown="if(event.key===\'Enter\')sendConsoleCmd()" '
+            f'style="flex:1; background:transparent; border:none; color:#fff; outline:none; font-family:monospace;" />'
+            f'</div></div>'
+        )
 
     @staticmethod
     def build_software_sales_html(items: list[dict]) -> str:
@@ -443,11 +478,50 @@ class RemoteController:
                 self.state.connection._current_screen = first_screen.screen_type
         return result
 
+    def is_locked(self, comp) -> bool:
+        """True while a password-protected server has not been logged into.
+
+        A server is locked when it has a password screen and the player does not
+        yet know its password. Your own gateway and public servers are never locked.
+        """
+        if comp.ip == self.state.player.localhost_ip:
+            return False
+        # The player is an Uplink agent: InterNIC and Uplink's own services
+        # (shop, mission BBS, rankings) are open to them without cracking.
+        if comp.ip in (C.IP_INTERNIC, C.IP_UPLINKINTERNALSERVICES):
+            return False
+        if not any(s.screen_type == C.SCREEN_PASSWORDSCREEN for s in comp.screens):
+            return False
+        return comp.ip not in self.state.player.known_passwords
+
+    def submit_password(self, ip: str, password: str) -> dict:
+        """Try a password typed by the player on the server's password screen."""
+        from core.connection_manager import attempt_password
+
+        comp = self.state.computers.get(ip)
+        if not comp:
+            return {"success": False, "error": "Computer not found"}
+        result = attempt_password(self.state, "admin", password)
+        if result.get("success"):
+            self._goto_first_unlocked_screen(comp)
+        return result
+
+    def _goto_first_unlocked_screen(self, comp) -> None:
+        nxt = next(
+            (s.screen_type for s in comp.screens if s.screen_type != C.SCREEN_PASSWORDSCREEN),
+            None,
+        )
+        if nxt is not None:
+            self.state.connection._current_screen = nxt
+
     def navigate_screen(self, ip: str, screen_type: int) -> dict:
         """Navigate to a specific screen on the connected server."""
         comp = self.state.computers.get(ip)
         if not comp:
             return {"success": False, "error": "Computer not found"}
+
+        if self.is_locked(comp) and screen_type != C.SCREEN_PASSWORDSCREEN:
+            return {"success": False, "error": "Password required"}
 
         has_screen = any(s.screen_type == screen_type for s in comp.screens)
         if not has_screen:
@@ -465,6 +539,15 @@ class RemoteController:
         screen_type = getattr(self.state.connection, "_current_screen", None)
         if screen_type is None:
             return {"error": "No screen active"}
+
+        # Locked servers only ever show their password screen. Once the password
+        # is known (typed in or cracked), move past the password screen.
+        if self.is_locked(comp):
+            screen_type = C.SCREEN_PASSWORDSCREEN
+            self.state.connection._current_screen = screen_type
+        elif screen_type == C.SCREEN_PASSWORDSCREEN and comp.ip in self.state.player.known_passwords:
+            self._goto_first_unlocked_screen(comp)
+            screen_type = self.state.connection._current_screen
 
         if screen_type == C.SCREEN_MENUSCREEN:
             return self._render_menu_screen(comp)
@@ -640,7 +723,7 @@ class RemoteController:
         }
         options = []
         for s in comp.screens:
-            if s.screen_type == C.SCREEN_PASSWORDSCREEN:
+            if s.screen_type in (C.SCREEN_PASSWORDSCREEN, C.SCREEN_MENUSCREEN):
                 continue
             name = screen_names.get(s.screen_type, f"Screen {s.screen_type}")
             options.append({"screen_type": s.screen_type, "name": name})
@@ -648,14 +731,29 @@ class RemoteController:
         return {"type": "menu", "title": comp.name, "options": options, "html": html}
 
     def _render_password_screen(self, comp) -> dict:
-        pw_screen = next((s for s in comp.screens if s.screen_type == 1), None)
-        expected_pw = pw_screen.data1 if pw_screen else ""
-        hint = f"Admin password: {expected_pw}" if expected_pw else ""
-        html = ScreenHTMLBuilder.build_password_html(f"{comp.name} - Password Required", hint)
+        # Never reveal the password itself. If a Password Breaker is running
+        # against this server, show the characters it has found so far.
+        hint = "Enter the admin password, or run Password Breaker to crack it."
+        revealed, length, cracking = "", 0, False
+        for task in self.state.tasks:
+            if task.tool_name == "Password_Breaker" and task.target_ip == comp.ip:
+                try:
+                    td = json.loads(task.target_data) if isinstance(task.target_data, str) else dict(task.target_data or {})
+                except (ValueError, TypeError):
+                    td = {}
+                revealed = td.get("revealed", "")
+                length = len(td.get("password", ""))
+                cracking = True
+                break
+        html = ScreenHTMLBuilder.build_password_html(
+            f"{comp.name} - Password Required", hint,
+            revealed=revealed, length=length, cracking=cracking,
+        )
         return {
             "type": "password",
             "title": f"{comp.name} - Password Required",
             "hint": hint,
+            "cracking": cracking,
             "html": html,
         }
 
@@ -672,6 +770,8 @@ class RemoteController:
     def _render_log_screen(self, comp) -> dict:
         logs = []
         for i, log_entry in enumerate(comp.logs):
+            if log_entry.is_deleted:
+                continue  # deleted logs are gone from the player's view; indexes stay real
             is_mod = comp.log_modified(i)
             logs.append({
                 "index": i,
@@ -782,7 +882,7 @@ class RemoteController:
             comp.ip == self.state.player.localhost_ip or
             comp.computer_type == 0 or
             ip in self.state.player.known_passwords
-        )
+        ) and not self.is_locked(comp)
         links = []
         if comp.computer_type == NodeType.INTERNIC or comp.name == "InterNIC":
             links = [
@@ -870,6 +970,11 @@ class RemoteController:
                 pass
 
         comp = self.state.computers.get(ip)
+        if not task_engine._player_has_software(self.state, base_name.replace("_", " ")) and \
+                not task_engine._player_has_software(self.state, base_name):
+            return {"success": False, "msg": f"You don't own {base_name.replace('_', ' ')}. Buy it from a software shop first."}
+        if comp and self.is_locked(comp) and base_name not in ("Password_Breaker", "Dictionary_Hacker"):
+            return {"success": False, "msg": "Log in to this server first."}
         # Trace starts ONLY if a monitor is active AND NOT bypassed
         monitor_active = (
             any(sec.security_type == 3 and sec.is_active and not sec.is_bypassed for sec in comp.security_systems)

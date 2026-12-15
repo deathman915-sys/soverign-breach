@@ -53,10 +53,12 @@ Built on a resilient **Eel/JavaScript** core with a multi-threaded **Python 3.12
 git clone https://github.com/deathman915-sys/soverign-breach.git
 cd soverign-breach
 
-# Setup environment
+# Setup environment (eel for the game, pytest for the test suite)
 uv venv
 uv pip install -r requirements.txt
 ```
+
+The old Qt front end in `legacy_qt/` also needs PySide6 (`uv pip install PySide6`); the web game does not.
 
 ### 3. Execution
 ```bash
