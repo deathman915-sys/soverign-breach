@@ -670,6 +670,8 @@ class RemoteController:
         comp = self.state.computers.get(ip)
         if not comp:
             return {"success": False, "error": "Computer not found"}
+        if self.is_locked(comp):
+            return {"success": False, "error": "Password required"}
 
         record = next((r for r in comp.recordbank if r.name == name), None)
         if not record:
@@ -687,6 +689,8 @@ class RemoteController:
         comp = self.state.computers.get(ip)
         if not comp:
             return {"success": False, "error": "Computer not found"}
+        if self.is_locked(comp):
+            return {"success": False, "error": "Password required"}
         if log_index < 0 or log_index >= len(comp.logs):
             return {"success": False, "error": "Log index out of range"}
 
@@ -1053,6 +1057,8 @@ class RemoteController:
         comp = self.state.computers.get(ip)
         if not comp or not comp.is_running:
             return {"success": False, "error": "Computer unavailable", "output": []}
+        if self.is_locked(comp):
+            return {"success": False, "error": "Password required", "output": []}
         if not any(s.screen_type == C.SCREEN_CONSOLESCREEN for s in comp.screens):
             return {"success": False, "error": "No console", "output": []}
 
