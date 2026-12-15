@@ -280,6 +280,14 @@ input, button, select, textarea { font-family: inherit; }
     border-radius: 0 !important; box-shadow: 0 0 10px var(--sb-signal-soft) !important;
 }
 .leaflet-tooltip-top.hacker-tooltip::before { border-top-color: var(--sb-signal) !important; }
+.leaflet-control-attribution {
+    background: rgba(5, 9, 11, 0.72) !important;
+    color: var(--sb-text-dim) !important;
+    font-family: var(--sb-font) !important;
+    font-size: 9px !important; letter-spacing: 0;
+    padding: 1px 6px !important;
+}
+.leaflet-control-attribution a { color: var(--sb-signal) !important; }
 
 /* Buttons used by the app screens and the server screens */
 .menu-btn {

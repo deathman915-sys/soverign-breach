@@ -8,7 +8,7 @@ class MemoryBanksApp(BaseApp):
     app_id = "memory_banks"
     name = "Memory Banks"
     category = "system"
-    icon = "M"
+    icon = "B"
     window_size = (650, 500)
 
     TYPE_LABELS = {

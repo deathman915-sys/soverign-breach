@@ -367,6 +367,8 @@ async function buildLauncherRail() {
                 btn.className = 'rail-btn';
                 btn.dataset.app = app.app_id;
                 btn.dataset.label = app.name;
+                btn.title = app.name;
+                btn.setAttribute('aria-label', app.name);
                 btn.textContent = app.icon;
                 btn.onclick = () => openApp(app.app_id);
                 btn.onmouseenter = () => showRailTip(btn);
@@ -781,7 +783,7 @@ async function initMapApp(data) {
 
     try {
         const container = document.getElementById('map-app-container'); if (!container) return;
-        mapInstance = L.map('map-app-container', { center:[30,0], zoom:2, attributionControl:false, maxBounds: [[-85, -280], [85, 280]], maxBoundsViscosity: 1.0 });
+        mapInstance = L.map('map-app-container', { center:[30,0], zoom:2, attributionControl:true, maxBounds: [[-85, -280], [85, 280]], maxBoundsViscosity: 1.0 });
         
         // Phase 24: Resilient Geometry
         const resizeObserver = new ResizeObserver(() => {
@@ -789,9 +791,20 @@ async function initMapApp(data) {
         });
         resizeObserver.observe(container);
 
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { 
+        // Esri Dark Gray Canvas: keyless dark basemap. The old CARTO dark_all URL
+        // now answers 200 with an "API KEY REQUIRED" placeholder tile.
+        const mapAttribution = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
             noWrap: true, // RESTORE SINGULARITY: No horizontal world repeats
-            bounds: [[-85, -180], [85, 180]]
+            bounds: [[-85, -180], [85, 180]],
+            attribution: mapAttribution,
+            maxZoom: 16
+        }).addTo(mapInstance);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+            noWrap: true,
+            bounds: [[-85, -180], [85, 180]],
+            attribution: mapAttribution,
+            maxZoom: 16
         }).addTo(mapInstance);
         
         lastMapNodes.forEach(n => {
