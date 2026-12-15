@@ -64,6 +64,13 @@ input, button, select, textarea { font-family: inherit; }
 
 .hidden { display: none !important; }
 
+/* Keyboard focus: every control shows where the keyboard is, mouse clicks do not. */
+:focus-visible { outline: 1px solid var(--sb-signal); outline-offset: 2px; }
+.rail-btn:focus-visible, .taskbar-btn:focus-visible, .speed-btn:focus-visible,
+#start-btn:focus-visible, .win-btn:focus-visible, .start-item:focus-visible { outline-offset: -2px; }
+button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
+[role="menuitem"]:focus:not(:focus-visible) { outline: none; }
+
 /* ------------------------------------------------------------------ */
 /* Desktop backdrop                                                     */
 /* ------------------------------------------------------------------ */
