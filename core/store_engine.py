@@ -546,6 +546,17 @@ def buy_gateway(state: GameState, gateway_name: str) -> dict:
     if gw_spec is None:
         return {"success": False, "error": "Gateway not found"}
 
+    # A smaller case than the files already stored would leave the VFS over
+    # capacity; refuse instead of taking away the room those files need.
+    if gw_spec["memory"] < state.vfs.used_gq:
+        return {
+            "success": False,
+            "error": (
+                f"Gateway too small: {gw_spec['memory']}GQ capacity, "
+                f"{state.vfs.used_gq}GQ of files stored"
+            ),
+        }
+
     # Part exchange: old gateway value
     current = next(
         (g for g in HARDWARE_CATALOG if g["name"] == state.gateway.name), None

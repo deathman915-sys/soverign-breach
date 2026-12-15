@@ -59,7 +59,7 @@ def escalate_suspicion(state: GameState, ticks: int) -> list[dict]:
             multiplier = 1.0
             if "authentication" in log_entry.subject.lower():
                 multiplier = AUTH_LOG_MULTIPLIER
-            elif "routed" in log_entry.subject.lower():
+            elif "routed" in log_entry.subject.lower() or "bounced" in log_entry.subject.lower():
                 multiplier = 0.5  # Connection logs escalate slower
 
             # Financial Forensics Penalty:
@@ -79,6 +79,9 @@ def escalate_suspicion(state: GameState, ticks: int) -> list[dict]:
                 if total_ticks >= threshold:
                     new_level = level
 
+            # Never lower a level that was set directly (e.g. modify_log marks a
+            # framed entry as suspicious); escalation only adds to it.
+            new_level = max(new_level, old_level)
             log_entry.suspicion_level = new_level
 
             if new_level > old_level:
