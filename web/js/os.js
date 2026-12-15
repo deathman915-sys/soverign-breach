@@ -1016,7 +1016,7 @@ async function renderHardware(el, data) {
                 </div>
                 <div style="color:var(--cyan); font-size:12px; font-weight:bold; margin-bottom:5px;">${c.speed.toFixed(2)}GHz</div>
                 <div style="display:flex; align-items:center; gap:5px;">
-                    <input type="range" min="100" max="500" value="${(c.overclock || 1.0) * 100}" step="10" style="flex:1; height:2px;" onchange="setCPUOC(${c.id}, this.value)">
+                    <input type="range" min="100" max="300" value="${(c.overclock || 1.0) * 100}" step="10" style="flex:1; height:2px;" onchange="setCPUOC(${c.id}, this.value)">
                     <span style="font-size:8px; color:var(--yellow); width:25px; text-align:right;">${(c.overclock*100).toFixed(0)}%</span>
                 </div>
             </div>`).join('') : ''}</div>
@@ -1024,7 +1024,7 @@ async function renderHardware(el, data) {
         <div style="color:var(--yellow); font-weight:bold; margin-bottom:8px;">MEMORY OVERCLOCK</div>
         <div style="border:1px solid #222; padding:10px; background:rgba(86,200,230,0.05); margin-bottom:15px;">
             <div style="display:flex; align-items:center; gap:10px;">
-                <input type="range" min="100" max="400" value="${(data.ram_overclock || 1.0) * 100}" step="10" style="flex:1;" onchange="setRAMOC(this.value)">
+                <input type="range" min="100" max="300" value="${(data.ram_overclock || 1.0) * 100}" step="10" style="flex:1;" onchange="setRAMOC(this.value)">
                 <span style="color:var(--cyan); font-weight:bold; font-size:12px;">${(data.ram_overclock*100).toFixed(0)}MHz</span>
             </div>
             <div style="font-size:8px; color:var(--text-dim); margin-top:5px;">WARNING: High clocks increase thermal load and component degradation.</div>
@@ -1036,7 +1036,7 @@ async function renderHardware(el, data) {
             <div style="padding:6px; font-size:9px; border-bottom:1px solid #111; display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; flex-direction:column;">
                     <span style="color:#fff; font-weight:bold;">${t.tool || t.tool_name || '?'}</span>
-                    <span style="color:var(--text-dim); font-size:7px;">TARGET: ${t.target_ip || 'LOCAL'}</span>
+                    <span style="color:var(--text-dim); font-size:7px;">TARGET: ${t.target || t.target_ip || 'LOCAL'}</span>
                 </div>
                 <div style="text-align:right;">
                     <div style="color:var(--orange); font-weight:bold;">${((t.progress || 0) * 100).toFixed(0)}%</div>

@@ -39,7 +39,7 @@ def ensure_world_exists():
         log.info("OS: World empty, generating canonical nodes...")
         generate_world(engine.state)
         # Ensure player knows core nodes
-        for ip in [C.IP_INTERNIC, C.IP_UPLINK_PUBLIC, C.IP_UPLINK_INTERNAL]:
+        for ip in [C.IP_INTERNIC, C.IP_UPLINKPUBLICACCESSSERVER, C.IP_UPLINKINTERNALSERVICES]:
             if ip not in engine.state.player.known_ips:
                 engine.state.player.known_ips.append(ip)
         persistence.save_profile(engine.state)
@@ -574,8 +574,10 @@ def sell_stock(company_name: str, shares: int):
 
 @eel.expose
 def delete_transaction_log(tx_hash: str):
-    from core.finance_engine import delete_transaction_log as dtl
-    return dtl(engine.state, tx_hash)
+    # Only the old legacy_web finance screen calls this. The engine has no
+    # such function (bank ghost logs are meant to be undeletable), so the old
+    # import raised ImportError. Refuse cleanly instead.
+    return {"success": False, "error": "Transaction logs cannot be deleted"}
 
 # =========================================================================
 # Event Callbacks

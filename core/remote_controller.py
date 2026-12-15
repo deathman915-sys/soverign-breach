@@ -794,9 +794,20 @@ class RemoteController:
         html = ScreenHTMLBuilder.build_bbs_html(missions)
         return {"type": "bbs", "title": "Mission BBS", "missions": missions, "html": html}
 
+    def _listed_links(self, comp) -> list:
+        """InterNIC lists every public server; other machines use their own links."""
+        if comp.computer_type == NodeType.INTERNIC or comp.name == "InterNIC":
+            return [
+                {"name": c.name, "ip": c.ip}
+                for c in self.state.computers.values()
+                if getattr(c, "listed", False) and c.ip != self.state.player.localhost_ip
+            ]
+        return list(comp.links)
+
     def _render_links_screen(self, comp) -> dict:
-        html = ScreenHTMLBuilder.build_links_html(comp.links)
-        return {"type": "links", "title": f"{comp.name} - Links", "links": comp.links, "html": html}
+        links = self._listed_links(comp)
+        html = ScreenHTMLBuilder.build_links_html(links)
+        return {"type": "links", "title": f"{comp.name} - Links", "links": links, "html": html}
 
     def _render_console_screen(self, comp) -> dict:
         html = ScreenHTMLBuilder.build_console_html(comp.console_cwd)
@@ -932,7 +943,11 @@ class RemoteController:
                 })
 
         conn = self.state.connection
-        show_trace = any(t["name"] == "Trace_Tracker" for t in local_ram)
+        # RAM names come from filenames: "trace_tracker" (starting kit) or
+        # "Trace Tracker v1" (bought), never "Trace_Tracker".
+        show_trace = any(
+            t["name"].lower().replace("_", " ").startswith("trace tracker") for t in local_ram
+        )
         screen_data = self.get_screen_data(ip)
         current_screen = (
             screen_data
@@ -960,9 +975,23 @@ class RemoteController:
             ),
         }
 
+    def _best_owned_version(self, base_name: str) -> int:
+        """Highest version of a tool in the player's memory banks (1 if none found).
+
+        Matches "log_deleter.exe" (starting kit) and "Log Deleter v3.0" (shop) alike.
+        """
+        wanted = base_name.replace("_", " ").lower()
+        versions = [
+            f.version for f in self.state.vfs.files
+            if wanted in f.filename.replace("_", " ").lower()
+        ]
+        return max(versions, default=1)
+
     def execute_hack(self, ip: str, tool_name: str, target_type: str, target_id: str) -> dict:
         base_name = tool_name.split(" v")[0].replace(" ", "_")
-        version = 1
+        # Server-screen buttons (os.js runServerTool) send the bare tool name, e.g.
+        # "Log Deleter". Run the best version the player owns, not always v1.
+        version = self._best_owned_version(base_name)
         if " v" in tool_name:
             try:
                 version = int(tool_name.split(" v")[1].split(".")[0])

@@ -183,6 +183,8 @@ def take_loan(state: GameState, bank_account_id: int, amount: int) -> dict:
     )
     if acct is None:
         return {"success": False, "error": "Account not found"}
+    if amount <= 0:
+        return {"success": False, "error": "Invalid amount"}
 
     max_loan = state.player.credit_rating * 1000
     if acct.loan_amount + amount > max_loan:
@@ -329,6 +331,8 @@ def buy_stock(state: GameState, company_name: str, shares: int) -> dict:
     comp = next((c for c in state.world.companies if c.name == company_name), None)
     if comp is None:
         return {"success": False, "error": "Company not found"}
+    if shares <= 0:
+        return {"success": False, "error": "Invalid number of shares"}
 
     cost = int(comp.stock_price * shares)
     if state.player.balance < cost:
@@ -366,6 +370,8 @@ def buy_stock(state: GameState, company_name: str, shares: int) -> dict:
 
 def sell_stock(state: GameState, company_name: str, shares: int) -> dict:
     """Sell shares in a company."""
+    if shares <= 0:
+        return {"success": False, "error": "Invalid number of shares"}
     holding = next(
         (h for h in state.stock_holdings if h.company_name == company_name), None
     )
