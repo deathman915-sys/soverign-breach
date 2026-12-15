@@ -652,6 +652,16 @@ def start_game():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(base_dir)
     eel.init("web")
+    # SB_HEADLESS=1 serves the game without opening a window, for tools/probe_ui.py
+    # (or any browser pointed at http://localhost:SB_PORT/index.html).
+    if os.environ.get("SB_HEADLESS") == "1":
+        port = int(os.environ.get("SB_PORT", "8765"))
+        try:
+            eel.start("index.html", mode=None, port=port, block=True)
+        except (SystemExit, KeyboardInterrupt):
+            pass
+        engine.stop()
+        return
     # Edge app mode only works on Windows; elsewhere try Chrome/Chromium, and if
     # no supported browser is found fall back to the system's default browser.
     modes = ("edge", "chrome", "default") if sys.platform == "win32" else ("chrome", "default")

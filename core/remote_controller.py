@@ -58,7 +58,7 @@ class ScreenHTMLBuilder:
             f'<div style="color:var(--cyan); font-size:9px; text-align:left; margin-bottom:3px;">USER: ADMIN</div>'
             f'<input id="remote-password-input" type="password" placeholder="password" '
             f'onkeydown="if(event.key===\'Enter\')submitRemotePassword()" '
-            f'style="width:100%; box-sizing:border-box; background:#000; border:1px solid #00aaff; color:#fff; padding:6px; font-family:monospace; outline:none;" />'
+            f'style="width:100%; box-sizing:border-box; background:#000; border:1px solid var(--b-blue); color:#fff; padding:6px; font-family:monospace; outline:none;" />'
             f'<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">'
             f'<button class="menu-btn" onclick="submitRemotePassword()">LOG IN</button>'
             f'<button class="menu-btn" onclick="runPasswordBreaker()">RUN PASSWORD BREAKER</button>'
@@ -226,7 +226,7 @@ class ScreenHTMLBuilder:
 
         if gateways:
             items = "".join(
-                f'<div style="border:1px solid #222; padding:10px; margin-bottom:6px; background:rgba(0,170,255,0.05); '
+                f'<div style="border:1px solid #222; padding:10px; margin-bottom:6px; background:rgba(86,200,230,0.05); '
                 f'display:flex; justify-content:space-between; align-items:center;">'
                 f'<div style="color:#fff; font-size:11px; font-weight:bold;">{escape(g["name"])}</div>'
                 f'<div style="display:flex; gap:12px; align-items:center;">'
@@ -330,7 +330,7 @@ class ScreenHTMLBuilder:
             )
         items = "".join(
             f'<div style="border:1px solid #222; padding:10px; margin-bottom:4px; display:flex; '
-            f'justify-content:space-between; align-items:center; background:rgba(0,170,255,0.03);">'
+            f'justify-content:space-between; align-items:center; background:rgba(86,200,230,0.03);">'
             f'<div style="display:flex; align-items:center; gap:15px;">'
             f'<span style="color:var(--yellow); font-weight:bold; font-family:monospace; min-width:30px;">#{i+1}</span>'
             f'<span style="color:#fff; font-size:11px;">{escape(r.get("name", r.get("handle", "?")).upper())}</span>'
