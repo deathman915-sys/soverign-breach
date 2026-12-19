@@ -37,6 +37,25 @@ MISSION_DESCRIPTIONS = {
     MISSION_CHANGEMEDICAL: "Edit the medical records of a patient.",
 }
 
+# Closing operational note in a contract brief. Picked with the generator's
+# rng so a mission's brief is deterministic for a given rng seed.
+_BRIEF_NOTES = [
+    "Quiet job — leave no trace.",
+    "They want it done before tick {due}.",
+    "No collateral.",
+]
+
+
+def _build_brief(rng: random.Random, *, employer: str, target: str, target_ip: str,
+                 description: str, payment: int, created_tick: int, due_tick: int) -> str:
+    """Build the 3-line contract brief for a mission (deterministic per rng)."""
+    note = rng.choice(_BRIEF_NOTES).format(due=due_tick)
+    return (
+        f"Client: {employer}. Target: {target} ({target_ip}).\n"
+        f"The job: {description}\n"
+        f"Fee: {payment}c · Due: {due_tick - created_tick} ticks. {note}"
+    )
+
 
 def generate_missions(state: GameState, count: int = 5) -> list[Mission]:
     """Generate count new missions and add them to state.missions."""
@@ -114,14 +133,23 @@ def _generate_record_mission(state: GameState, rng: random.Random, m_type: int, 
         MISSION_CHANGEMEDICAL: f"Change {record.name}'s {field_name} to '{new_val}'."
     }
 
+    created_tick = state.clock.tick_count
+    due_tick = created_tick + rng.randint(2000, 8000)
+    description = descriptions[m_type]
+    brief = _build_brief(
+        rng, employer=employer, target=db.company_name or db.name, target_ip=db_ip,
+        description=description, payment=payment, created_tick=created_tick, due_tick=due_tick,
+    )
+
     return Mission(
-        id=state.next_mission_id, mission_type=m_type, description=descriptions[m_type],
+        id=state.next_mission_id, mission_type=m_type, description=description,
+        brief=brief,
         employer_name=employer, payment=payment, original_payment=payment, negotiated_payment=payment,
         difficulty=difficulty, min_rating=max(0, difficulty - 2),
         target_computer_ip=db_ip, completion_a=db_ip, completion_b=record.name,
         completion_c=field_name, completion_d=new_val, completion_e=new_val,
-        created_at_tick=state.clock.tick_count,
-        due_at_tick=state.clock.tick_count + rng.randint(2000, 8000)
+        created_at_tick=created_tick,
+        due_at_tick=due_tick
     )
 
 
@@ -149,13 +177,21 @@ def _generate_file_mission(state: GameState, rng: random.Random, m_type: int, em
         desc = MISSION_DESCRIPTIONS.get(m_type, "Complete a hacking task.")
         comp_b = None
 
+    created_tick = state.clock.tick_count
+    due_tick = created_tick + rng.randint(2000, 8000)
+    brief = _build_brief(
+        rng, employer=employer, target=target.company_name or target.name, target_ip=target.ip,
+        description=desc, payment=payment, created_tick=created_tick, due_tick=due_tick,
+    )
+
     return Mission(
         id=state.next_mission_id, mission_type=m_type, description=desc,
+        brief=brief,
         employer_name=employer, payment=payment, original_payment=payment, negotiated_payment=payment,
         difficulty=difficulty, min_rating=max(0, difficulty - 2),
         target_computer_ip=target.ip, completion_a=target.ip, completion_b=comp_b,
-        created_at_tick=state.clock.tick_count,
-        due_at_tick=state.clock.tick_count + rng.randint(2000, 8000)
+        created_at_tick=created_tick,
+        due_at_tick=due_tick
     )
 
 def get_available_missions(state: GameState) -> list[dict]:
@@ -171,6 +207,7 @@ def get_available_missions(state: GameState) -> list[dict]:
                 "id": m.id,
                 "type": m.mission_type,
                 "description": m.description,
+                "brief": m.brief,
                 "employer": m.employer_name,
                 "payment": m.payment,
                 "original_payment": m.original_payment,
@@ -349,6 +386,7 @@ def get_active_missions(state: GameState) -> list[dict]:
                     "id": m.id,
                     "type": m.mission_type,
                     "description": m.description,
+                    "brief": m.brief,
                     "employer": m.employer_name,
                     "payment": m.payment,
                     "difficulty": m.difficulty,

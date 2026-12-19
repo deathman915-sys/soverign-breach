@@ -674,6 +674,29 @@ def on_game_over(reason):
 
 engine.events.connect("game_over", on_game_over)
 
+# World-sim events the shell UI reacts to (toasts, overlays, map blips, mission
+# / warning notices and the C1 voice cues). Forward only the types the shell
+# knows about so chatty world ticks don't cross the bridge.
+FORWARDED_WORLD_EVENTS = {
+    "npc_map_blip", "conflict_shift", "forensics_update", "forensics_lost",
+    "arrest", "disavowed", "profile_deleted", "released", "disavow_countdown",
+    "mission_failed", "npc_claimed_mission", "warning", "fine",
+    "bank_robbery_warning", "game_over",
+}
+
+def on_world_event(evt):
+    """Forward shell-relevant world events to trigger_event() in the browser."""
+    if not isinstance(evt, dict) or evt.get("type") not in FORWARDED_WORLD_EVENTS:
+        return
+    if not hasattr(eel, "trigger_event"):
+        return
+    try:
+        eel.trigger_event(evt)()
+    except Exception as e:
+        log.error(f"on_world_event failed: {e}", exc_info=True)
+
+engine.events.connect("world_event", on_world_event)
+
 def on_tasks_changed(data):
     """Pushes task progress/completion updates to the UI."""
     if hasattr(eel, "update_tasks"):

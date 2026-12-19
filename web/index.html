@@ -50,6 +50,18 @@
                         <span class="hud-caption">CLOCK</span>
                     </div>
                 </div>
+                <div class="hud-cell hud-clickable hud-audio" id="voice-toggle" role="button" tabindex="0" onclick="VoiceSystem.toggle()" title="Toggle system voice lines" aria-label="Mute system voice" aria-pressed="true">
+                    <div class="hud-tier hud-tier-end">
+                        <span class="hud-value">VOICE</span>
+                        <span class="hud-caption" id="voice-state">ON</span>
+                    </div>
+                </div>
+                <div class="hud-cell hud-clickable hud-audio" id="sfx-toggle" role="button" tabindex="0" onclick="toggleSfxMuted()" title="Toggle interface sounds" aria-label="Mute interface sounds" aria-pressed="true">
+                    <div class="hud-tier hud-tier-end">
+                        <span class="hud-value">SFX</span>
+                        <span class="hud-caption" id="sfx-state">ON</span>
+                    </div>
+                </div>
                 <div class="hud-cell hud-sim">
                     <div class="hud-tier">
                         <div class="speed-controls" role="group" aria-label="Simulation speed">
