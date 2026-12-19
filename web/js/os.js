@@ -231,8 +231,9 @@ async function initOS() {
     ['desktop', 'taskbar'].forEach(id => { const el = document.getElementById(id); if (el) el.removeAttribute('inert'); });
     try {
         gameState = await eel.get_game_state()();
-        updateHUD(); buildStartMenu(); buildLauncherRail();
+        updateHUD(); buildStartMenu(); await buildLauncherRail();
         await setSpeed(1);
+        await maybeOpenTutorial();
     } catch (e) { console.error("OS: Boot failure", e); }
 }
 
@@ -696,6 +697,7 @@ function closeApp(appId) {
     const win = openWindows[appId];
     if (!win) return;
     if (appId === 'map' && mapInstance) { mapInstance.remove(); mapInstance = null; mapMarkers = {}; }
+    if (appId === 'tutorial') stopTutorialAudio();
     const wasActive = win.el.classList.contains('active');
     win.el.remove();
     delete openWindows[appId];
@@ -1332,13 +1334,163 @@ async function completeMission(id) {
 }
 function renderNews(el, data) { const articles = data.news || []; el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,5,10,0.8);"><div style="color:var(--cyan); font-weight:bold; margin-bottom:10px;">NEWS FEED</div>${articles.map(a => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.4);"><div style="color:#fff; font-size:11px;">${a.headline}</div><div style="color:var(--text-dim); font-size:9px;">${a.date}</div></div>`).join('') || '<div style="color:#333; text-align:center;">No news</div>'}</div>`; }
 
+// ---------------------------------------------------------------------------
+// Tutorial: onboarding steps come from core/apps/tutorial.py (copy, audio and
+// verification). Voice is one OGG per step under assets/audio/tutorial/;
+// muting is remembered, narration is on by default, and closing the window
+// stops playback. The first-login auto-open lives in maybeOpenTutorial().
+// ---------------------------------------------------------------------------
+let tutorialAudio = null;
+let tutorialPollTimer = null;
+
+function stopTutorialAudio() {
+    if (tutorialAudio) { try { tutorialAudio.pause(); } catch (e) {} tutorialAudio = null; }
+    if (tutorialPollTimer) { clearInterval(tutorialPollTimer); tutorialPollTimer = null; }
+}
+function tutorialVoiceMuted() {
+    try { return localStorage.getItem('sb.tutorialMuted') === '1'; } catch (e) { return false; }
+}
+function setTutorialVoiceMuted(muted) {
+    try { localStorage.setItem('sb.tutorialMuted', muted ? '1' : '0'); } catch (e) { /* storage may be off */ }
+}
+
+// First login on a profile: open the tutorial once. The flag lives on the
+// profile in Python, so it never reopens by itself; the rail can reopen it.
+async function maybeOpenTutorial() {
+    try {
+        if (!window.eel || !eel.tutorial_get_state) return;
+        const st = await eel.tutorial_get_state()();
+        if (!st || st.seen) return;
+        await eel.tutorial_mark_seen()();
+        await openApp('tutorial');
+    } catch (e) { console.warn("OS: tutorial auto-open failed", e); }
+}
+
 function renderTutorial(el, data) {
-    const steps = [ { title: "Welcome, Agent", text: "Welcome to Sovereign Breach. This tutorial will guide you through your first operation.<br><br>Objective: Discover a target, bounce your connection, and gain access.", action: "Click NEXT to begin." }, { title: "Phase 1: The Backbone", text: `Your journey starts at InterNIC. Open the <b>MAP</b>, locate <b>InterNIC</b> (${data.internic_ip}), and double-click to connect.`, action: "Connect to InterNIC." }, { title: "Phase 2: Discovery", text: "Navigate to the <b>LINKS</b> screen on InterNIC. Click a link to save its IP to your map.", action: "Open the LINKS screen." }, { title: "Phase 3: Stealth", text: "Use the <b>MAP</b> to click on nodes and add them as <b>hops</b> in your bounce chain. A dotted line should appear.", action: "Add a hop to your bounce chain." }, { title: "Phase 4: Breach", text: "Encounter a password? Connect to a password-protected server and press <b>RUN PASSWORD BREAKER</b> on its login screen. Once it cracks the password you are logged in.", action: "Start a Password Breaker task." }, { title: "Phase 5: Cleanup", text: "Every action leaves a trace. Go to the server's <b>LOGS</b> screen and press <b>DELETE</b> on the entries that show your IP.", action: "Start a Log Deleter task." }, { title: "Tutorial Complete", text: "Training complete. You can now delete <b>tutorial.exe</b> from your <b>Memory Banks</b>.<br><br>Good luck.", action: "Tutorial Finished." } ];
-    let currentStep = 0; const updateUI = () => {
-        const s = steps[currentStep]; el.innerHTML = `<div style="padding:20px; display:flex; flex-direction:column; height:100%;"><div style="color:var(--cyan); font-weight:bold; font-size:16px; margin-bottom:10px;">${s.title}</div><div style="color:#ccc; font-size:12px; line-height:1.5; flex:1;">${s.text}</div><div style="border-top:1px solid #222; padding-top:15px; margin-top:15px;"><div id="tutorial-action" style="color:var(--yellow); font-size:10px; margin-bottom:10px; font-family:monospace;">${s.action}</div><button id="tutorial-next" class="menu-btn" style="width:100%;" ${currentStep === 0 || currentStep === steps.length - 1 ? '' : 'disabled'}>NEXT STEP</button></div></div>`;
-        document.getElementById('tutorial-next').onclick = () => { if (currentStep < steps.length - 1) { currentStep++; updateUI(); } else closeApp('tutorial'); };
-    }; updateUI();
-    const iv = setInterval(async () => { if (!document.getElementById('window-tutorial')) { clearInterval(iv); return; } if (currentStep === 0 || currentStep === steps.length - 1) return; try { const res = await eel.call_app_func('tutorial', 'verify_step', currentStep)(); if (res === true) { const btn = document.getElementById('tutorial-next'), act = document.getElementById('tutorial-action'); if (btn) btn.disabled = false; if (act) { act.style.color = "var(--green)"; act.innerText = "STEP COMPLETED!"; } } } catch (e) {} }, 1000);
+    const steps = (data && data.steps) || [];
+    if (!steps.length) { el.innerHTML = '<div style="padding:20px; color:var(--text-dim);">No training steps loaded.</div>'; return; }
+    stopTutorialAudio();
+    let currentStep = Math.max(0, Math.min(Number(data.step) || 0, steps.length - 1));
+    let verified = !!steps[currentStep].informational;
+    let muted = tutorialVoiceMuted();
+
+    el.innerHTML = `<div style="padding:20px; display:flex; flex-direction:column; height:100%;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <div id="tutorial-progress-text" style="color:var(--text-dim); font-size:9px; letter-spacing:1px; font-family:monospace;"></div>
+            <div style="display:flex; gap:4px;">
+                <button type="button" id="tutorial-mute" class="menu-btn" style="font-size:8px; padding:2px 6px;"></button>
+                <button type="button" id="tutorial-replay" class="menu-btn" style="font-size:8px; padding:2px 6px;" aria-label="Replay step narration">REPLAY</button>
+            </div>
+        </div>
+        <div id="tutorial-progress" role="progressbar" aria-valuemin="1" aria-label="Tutorial progress" style="display:flex; gap:3px; margin-bottom:14px;"></div>
+        <div id="tutorial-step-body" style="flex:1; overflow-y:auto; display:flex; flex-direction:column;"></div>
+        <audio id="tutorial-audio" preload="auto"></audio>
+    </div>`;
+
+    const markVerified = () => {
+        verified = true;
+        const btn = document.getElementById('tutorial-next'), act = document.getElementById('tutorial-action');
+        if (btn) btn.disabled = false;
+        if (act && !steps[currentStep].informational) {
+            act.style.color = 'var(--green)';
+            act.innerText = 'STEP COMPLETED. PRESS NEXT.';
+        }
+    };
+
+    const renderProgress = () => {
+        const text = document.getElementById('tutorial-progress-text');
+        if (text) text.textContent = `STEP ${currentStep + 1} OF ${steps.length}`;
+        const bar = document.getElementById('tutorial-progress');
+        if (!bar) return;
+        bar.setAttribute('aria-valuemax', String(steps.length));
+        bar.setAttribute('aria-valuenow', String(currentStep + 1));
+        bar.setAttribute('aria-valuetext', `Step ${currentStep + 1} of ${steps.length}`);
+        bar.innerHTML = steps.map((_, i) => `<span style="flex:1; height:3px; background:${i <= currentStep ? 'var(--cyan)' : '#222'};${i === currentStep ? ' box-shadow:0 0 6px var(--cyan);' : ''}"></span>`).join('');
+    };
+
+    const syncMuteButton = () => {
+        const btn = document.getElementById('tutorial-mute');
+        if (!btn) return;
+        btn.textContent = muted ? 'VOICE: OFF' : 'VOICE: ON';
+        btn.setAttribute('aria-pressed', String(!muted));
+        btn.setAttribute('aria-label', muted ? 'Unmute narration' : 'Mute narration');
+    };
+
+    const playStepAudio = () => {
+        const audio = document.getElementById('tutorial-audio');
+        const s = steps[currentStep];
+        if (!audio || !s || !s.audio) return;
+        tutorialAudio = audio;
+        audio.src = `assets/audio/tutorial/${s.audio}`;
+        try { audio.currentTime = 0; } catch (e) {}
+        const p = audio.play();
+        if (p && p.catch) p.catch(() => { /* autoplay may wait for a click */ });
+    };
+
+    const bindStepButtons = () => {
+        const next = document.getElementById('tutorial-next');
+        if (next) next.onclick = async () => {
+            if (currentStep < steps.length - 1) { currentStep++; onStepChange(); return; }
+            try { await eel.tutorial_mark_done()(); } catch (e) {}
+            stopTutorialAudio();
+            closeApp('tutorial');
+        };
+        const skip = document.getElementById('tutorial-skip');
+        if (skip) skip.onclick = () => { if (currentStep < steps.length - 1) { currentStep++; onStepChange(); } };
+    };
+
+    const updateUI = () => {
+        const s = steps[currentStep];
+        const body = document.getElementById('tutorial-step-body');
+        if (!body) return;
+        const done = verified && !s.informational;
+        const last = currentStep === steps.length - 1;
+        body.innerHTML = `<div style="color:var(--cyan); font-weight:bold; font-size:16px; margin-bottom:10px;">${s.title}</div>
+            <div style="color:#ccc; font-size:12px; line-height:1.5; flex:1;">${s.text}</div>
+            <div style="border-top:1px solid #222; padding-top:15px; margin-top:15px;">
+                <div id="tutorial-action" style="color:${done ? 'var(--green)' : 'var(--yellow)'}; font-size:10px; margin-bottom:10px; font-family:monospace;">${done ? 'STEP COMPLETED. PRESS NEXT.' : s.action}</div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" id="tutorial-next" class="menu-btn" style="flex:1;" ${verified ? '' : 'disabled'}>${last ? 'FINISH' : 'NEXT STEP'}</button>
+                    ${last ? '' : '<button type="button" id="tutorial-skip" class="menu-btn" style="flex:0 0 auto; background:#1a1a1a; font-size:9px;" aria-label="Skip this step">SKIP STEP</button>'}
+                </div>
+            </div>`;
+        bindStepButtons();
+    };
+
+    const checkStep = async () => {
+        if (!document.getElementById('window-tutorial')) { stopTutorialAudio(); return; }
+        const s = steps[currentStep];
+        if (!s || s.informational || verified) return;
+        const idx = currentStep;
+        try {
+            const ok = await eel.call_app_func('tutorial', 'verify_step', idx)();
+            if (ok === true && idx === currentStep && !verified) markVerified();
+        } catch (e) {}
+    };
+
+    function onStepChange() {
+        verified = !!steps[currentStep].informational;
+        renderProgress();
+        updateUI();
+        try { eel.tutorial_set_step(currentStep)(); } catch (e) {}
+        if (!muted) playStepAudio();
+        checkStep();
+    }
+
+    document.getElementById('tutorial-mute').onclick = () => {
+        muted = !muted;
+        setTutorialVoiceMuted(muted);
+        syncMuteButton();
+        if (muted) { if (tutorialAudio) tutorialAudio.pause(); } else playStepAudio();
+    };
+    document.getElementById('tutorial-replay').onclick = () => playStepAudio();
+
+    syncMuteButton();
+    renderProgress();
+    updateUI();
+    if (!muted) playStepAudio();
+    checkStep();
+    tutorialPollTimer = setInterval(checkStep, 1000);
 }
 
 async function serverBuySoftware(name, version) { const res = await eel.buy_software(name, version)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }

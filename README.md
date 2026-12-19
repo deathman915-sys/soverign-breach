@@ -25,6 +25,7 @@ Built on a resilient **Eel/JavaScript** core with a multi-threaded **Python 3.12
     - **Laundering:** Clean "hot" money through **Offshore Accounts** or multi-hop connection bounces.
     - **Ghost Logs:** Transactions leave permanent forensic signatures in bank internal backups.
     - **Asset Repossession:** Banks employ automated scripts to delete your gateway software if loans default.
+- **Guided Onboarding:** The Tutorial app walks the first-hack chain and the mission loop (accept → deliver → get paid → upgrade) with verified steps, a first-login auto-open and per-step narration in the Sovereign Shell voice (Piper `en-gb-x-rp`, OGG).
 - **Modern Developer Toolkit:** Native integration with `rg`, `ruff`, `uv`, `just`, `btm`, and `jq`.
 
 ---

@@ -298,6 +298,7 @@ class PlayerState:
     handle: str = "AGENT"
     password: str = "AGENT" # Default login code
     balance: int = 3000
+    purchases: int = 0  # Successful store purchases (software, gateways, upgrades)
     uplink_rating: int = 1
     neuromancer_rating: int = 5
     credit_rating: int = 10
@@ -652,6 +653,15 @@ class GameClock:
 
 
 @dataclass
+class TutorialState:
+    """Per-profile onboarding progress, saved with the profile."""
+
+    seen: bool = False  # The tutorial auto-opened once on this profile.
+    done: bool = False  # The player reached the end of the tutorial.
+    step: int = 0       # Last step index shown, so reopening resumes there.
+
+
+@dataclass
 class PassiveTrace:
     """NPC forensic investigation crawling through log trails."""
 
@@ -714,6 +724,9 @@ class GameState:
 
     # Plot / storyline progression
     plot_state: int = 0
+
+    # Onboarding progress for the Tutorial app (persists per profile)
+    tutorial: TutorialState = field(default_factory=TutorialState)
 
     # Backward compat alias: old code used state.nodes
     @property

@@ -501,6 +501,7 @@ def buy_software(state: GameState, software_name: str, version: int = 1) -> dict
         return {"success": False, "error": "Insufficient memory"}
 
     state.player.balance -= item["price"]
+    state.player.purchases += 1
 
     # Remove old version if present. Starting-kit files are named like
     # "log_deleter.exe", so compare with underscores read as spaces.
@@ -573,6 +574,7 @@ def buy_gateway(state: GameState, gateway_name: str) -> dict:
     from core.game_state import CPUCore
 
     state.player.balance -= net_cost
+    state.player.purchases += 1
     state.gateway.name = gw_spec["name"]
     # Replace CPUs but preserve the number of slots
     num_cpus = len(state.gateway.cpus)
@@ -616,6 +618,7 @@ def buy_cooling(state: GameState, cooling_name: str) -> dict:
         return {"success": False, "error": "Insufficient funds"}
 
     state.player.balance -= item["price"]
+    state.player.purchases += 1
     state.gateway.cooling_power = item["cooling"]
 
     return {"success": True, "cooling": cooling_name, "cost": item["price"]}
@@ -631,6 +634,7 @@ def buy_psu(state: GameState, psu_name: str) -> dict:
         return {"success": False, "error": "Insufficient funds"}
 
     state.player.balance -= item["price"]
+    state.player.purchases += 1
     state.gateway.psu_capacity = item["psu"]
 
     return {"success": True, "psu": psu_name, "cost": item["price"]}
@@ -653,6 +657,7 @@ def buy_addon(state: GameState, addon_name: str) -> dict:
         return {"success": False, "error": "Insufficient funds"}
 
     state.player.balance -= item["price"]
+    state.player.purchases += 1
 
     if addon_name == "Self Destruct":
         state.gateway.has_self_destruct = True
@@ -677,6 +682,7 @@ def buy_cpu(state: GameState, cpu_index: int, model: str) -> dict:
         return {"success": False, "error": "Invalid CPU slot"}
 
     state.player.balance -= cost
+    state.player.purchases += 1
     from core.game_state import CPUCore
     # Replace or update the CPU in that slot
     new_cpu = CPUCore(id=cpu_index+1, model=model, base_speed=speed, speed=speed)
@@ -699,6 +705,7 @@ def buy_modem(state: GameState, model: str) -> dict:
         return {"success": False, "error": "Insufficient funds"}
 
     state.player.balance -= cost
+    state.player.purchases += 1
     state.gateway.modem_speed = speed
     return {"success": True, "modem": model, "cost": cost}
 
@@ -714,6 +721,7 @@ def buy_memory(state: GameState, model: str) -> dict:
         return {"success": False, "error": "Insufficient funds"}
 
     state.player.balance -= cost
+    state.player.purchases += 1
     state.gateway.memory_gq = amount
     # Memory adds storage space for programs and files. memory_gq on its own
     # is read by nothing, so the purchase used to change nothing.
