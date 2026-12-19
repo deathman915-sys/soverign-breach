@@ -138,6 +138,42 @@ def call_app_func(app_id: str, func_name: str, *args):
         return {"success": False, "error": "Function not found"}
     return funcs[func_name](*args)
 
+
+# =========================================================================
+# Tutorial Onboarding (flags live on the profile; save after each change)
+# =========================================================================
+
+@eel.expose
+def tutorial_get_state():
+    from core.apps.tutorial import TutorialApp
+    return TutorialApp(engine.state).get_state()
+
+
+@eel.expose
+def tutorial_mark_seen():
+    from core.apps.tutorial import TutorialApp
+    res = TutorialApp(engine.state).mark_seen()
+    persistence.save_profile(engine.state)
+    return res
+
+
+@eel.expose
+def tutorial_set_step(step: int):
+    from core.apps.tutorial import TutorialApp
+    res = TutorialApp(engine.state).set_step(step)
+    if res.get("success"):
+        persistence.save_profile(engine.state)
+    return res
+
+
+@eel.expose
+def tutorial_mark_done():
+    from core.apps.tutorial import TutorialApp
+    res = TutorialApp(engine.state).mark_done()
+    persistence.save_profile(engine.state)
+    return res
+
+
 @eel.expose
 def get_nodes(query: str = ""):
     ensure_world_exists()
