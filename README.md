@@ -26,6 +26,7 @@ Built on a resilient **Eel/JavaScript** core with a multi-threaded **Python 3.12
     - **Ghost Logs:** Transactions leave permanent forensic signatures in bank internal backups.
     - **Asset Repossession:** Banks employ automated scripts to delete your gateway software if loans default.
 - **Guided Onboarding:** The Tutorial app walks the first-hack chain and the mission loop (accept → deliver → get paid → upgrade) with verified steps, a first-login auto-open and per-step narration in the Sovereign Shell voice (Piper `en-gb-x-rp`, OGG).
+- **Immersion Layer:** The Sovereign Shell narrates live events in the same voice (link, trace, cracked, contract, arrest, warning) with an independent HUD `VOICE` toggle, `playUISound` adds dedicated connect/crack/trace/mission/fail/cash/disconnect synths behind an `SFX` master mute, and contracts carry a three-line brief (plus full news bodies in the feed).
 - **Modern Developer Toolkit:** Native integration with `rg`, `ruff`, `uv`, `just`, `btm`, and `jq`.
 
 ---
