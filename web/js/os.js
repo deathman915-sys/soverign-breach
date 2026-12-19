@@ -91,6 +91,7 @@ async function initLogin() {
     const newBtn = document.getElementById('login-new-user');
     const retireBtn = document.getElementById('login-retire');
     restoreBackground();
+    restoreRailState();
     playBootLog();
     if (nameInput) nameInput.focus();
     [nameInput, codeInput].forEach(inp => {
@@ -257,7 +258,7 @@ function updateHUD() {
     }
 
     if (el('player-handle')) el('player-handle').textContent = gameState.player.handle;
-    if (el('taskbar-clock')) el('taskbar-clock').textContent = gameState.clock.time_str || '00:00:00';
+    if (gameState.clock.speed_multiplier !== undefined) markSpeedButtons(gameState.clock.speed_multiplier);
     
     // Neuromancer & Credit HUD
     if (el('neuromancer-display')) {
@@ -271,7 +272,15 @@ function updateHUD() {
     if (el('connection-status')) el('connection-status').textContent = `LOCAL: ${gameState.player.localhost_ip || '127.0.0.1'}`;
 }
 
-async function setSpeed(speed) { await eel.set_speed(speed)(); }
+async function setSpeed(speed) { await eel.set_speed(speed)(); markSpeedButtons(speed); }
+
+// Light the SIM button that matches the current simulation speed.
+function markSpeedButtons(speed) {
+    const active = Number(speed);
+    document.querySelectorAll('.speed-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.speed, 10) === active);
+    });
+}
 
 async function buildStartMenu() {
     const appsContainer = document.getElementById('start-apps');
@@ -350,8 +359,56 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// The column of program buttons down the left edge. Grouped like the
-// launcher menu; a lit bar marks programs with an open window.
+// -------------------------------------------------------------------------
+// Launcher rail: a labelled cyberdeck column, grouped like the start menu.
+// Each row carries the hotkey glyph and the full program name; a lit row mark
+// shows an open program and the focused one is highlighted. The rail folds
+// down to a glyph column with the toggle button or the "[" key; the choice is
+// remembered between sessions.
+// -------------------------------------------------------------------------
+const RAIL_CATEGORY_LABELS = { network: 'NETWORK', system: 'SYSTEM', finance: 'FINANCE', tools: 'TOOLS' };
+let lastTraceState = { active: false, progress: 0 };
+
+function syncRailToggle(btn) {
+    if (!btn) return;
+    const collapsed = document.body.classList.contains('rail-collapsed');
+    btn.innerHTML = collapsed ? '&raquo;' : 'COLLAPSE <span class="rail-key">[</span>';
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    btn.setAttribute('aria-label', collapsed ? 'Expand programs rail' : 'Collapse programs rail');
+    btn.title = collapsed ? 'Expand programs rail ([)' : 'Collapse programs rail ([)';
+}
+
+function restoreRailState() {
+    let collapsed = false;
+    try { collapsed = localStorage.getItem('sb.railCollapsed') === '1'; } catch (e) { /* storage may be off */ }
+    document.body.classList.toggle('rail-collapsed', collapsed);
+    syncRailToggle(document.getElementById('rail-toggle'));
+}
+
+function toggleRail() {
+    const collapsed = !document.body.classList.contains('rail-collapsed');
+    document.body.classList.toggle('rail-collapsed', collapsed);
+    try { localStorage.setItem('sb.railCollapsed', collapsed ? '1' : '0'); } catch (e) { /* storage may be off */ }
+    syncRailToggle(document.getElementById('rail-toggle'));
+    hideRailTip();
+    // Maximised windows and Leaflet maps measure the work area; let them refit.
+    const rail = document.getElementById('launcher-rail');
+    const mark = document.getElementById('desktop-mark');
+    if (mark && rail) mark.style.left = `calc(50% + ${rail.offsetWidth} / 2)`;
+    if (mapInstance) setTimeout(() => mapInstance.invalidateSize(), 180);
+}
+
+function applyTraceGuard(trace) {
+    const guard = document.getElementById('trace-guard');
+    if (!guard) return;
+    const active = !!(trace && trace.active);
+    const pct = trace && typeof trace.progress === 'number' ? Math.round(trace.progress * 100) : 0;
+    guard.classList.toggle('active', active);
+    const state = document.getElementById('trace-guard-state');
+    if (state) state.textContent = active ? `TRACING ${pct}%` : 'ARMED';
+    guard.title = active ? 'Trace in progress' : 'Trace guard armed';
+}
+
 async function buildLauncherRail() {
     const rail = document.getElementById('launcher-rail');
     if (!rail) return;
@@ -365,22 +422,61 @@ async function buildLauncherRail() {
             return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
         });
         rail.innerHTML = '';
-        cats.forEach((cat, gi) => {
-            if (gi) { const gap = document.createElement('div'); gap.className = 'rail-group-gap'; rail.appendChild(gap); }
+        const list = document.createElement('div');
+        list.className = 'rail-list';
+        cats.forEach(cat => {
+            const section = document.createElement('div');
+            section.className = 'rail-section';
+            section.dataset.category = cat;
+            const caption = document.createElement('div');
+            caption.className = 'rail-caption';
+            caption.textContent = RAIL_CATEGORY_LABELS[cat] || cat.toUpperCase();
+            section.appendChild(caption);
             groups[cat].forEach(app => {
                 const btn = document.createElement('button');
+                btn.type = 'button';
                 btn.className = 'rail-btn';
                 btn.dataset.app = app.app_id;
                 btn.dataset.label = app.name;
                 btn.title = app.name;
                 btn.setAttribute('aria-label', app.name);
-                btn.textContent = app.icon;
+                const glyph = document.createElement('span');
+                glyph.className = 'rail-glyph';
+                glyph.textContent = app.icon;
+                const name = document.createElement('span');
+                name.className = 'rail-name';
+                name.textContent = app.name;
+                btn.appendChild(glyph);
+                btn.appendChild(name);
                 btn.onclick = () => openApp(app.app_id);
-                btn.onmouseenter = () => showRailTip(btn);
+                btn.onmouseenter = () => { if (document.body.classList.contains('rail-collapsed')) showRailTip(btn); };
                 btn.onmouseleave = hideRailTip;
-                rail.appendChild(btn);
+                section.appendChild(btn);
             });
+            list.appendChild(section);
         });
+        rail.appendChild(list);
+
+        const footer = document.createElement('div');
+        footer.className = 'rail-footer';
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.id = 'rail-toggle';
+        toggle.className = 'rail-toggle';
+        toggle.setAttribute('aria-controls', 'launcher-rail');
+        toggle.onclick = toggleRail;
+        footer.appendChild(toggle);
+        const guard = document.createElement('div');
+        guard.id = 'trace-guard';
+        guard.className = 'trace-guard';
+        guard.setAttribute('role', 'status');
+        guard.setAttribute('aria-live', 'polite');
+        guard.innerHTML = '<span class="tg-dot"></span><span class="tg-prefix">TRACE GUARD: </span><span id="trace-guard-state">ARMED</span>';
+        footer.appendChild(guard);
+        rail.appendChild(footer);
+
+        syncRailToggle(toggle);
+        applyTraceGuard(lastTraceState);
         markRunningApps();
     } catch (e) { console.error("OS: launcher rail build failed", e); }
 }
@@ -395,8 +491,15 @@ function showRailTip(btn) {
 }
 function hideRailTip() { const tip = document.getElementById('rail-tip'); if (tip) tip.classList.add('hidden'); }
 
+// A row is lit while its program has an open window ('running') and gets the
+// bright treatment while that window has focus ('active').
 function markRunningApps() {
-    document.querySelectorAll('#launcher-rail .rail-btn').forEach(b => b.classList.toggle('running', !!openWindows[b.dataset.app]));
+    const focused = activeWindowId();
+    document.querySelectorAll('#launcher-rail .rail-btn').forEach(b => {
+        const id = b.dataset.app;
+        b.classList.toggle('running', !!openWindows[id]);
+        b.classList.toggle('active', !!openWindows[id] && id === focused);
+    });
 }
 
 // role=button / role=menuitem elements are divs with an onclick; let Enter and
@@ -457,11 +560,14 @@ async function openApp(appId) {
 
         win.innerHTML = `
             <div class="title-bar" onmousedown="startDrag(event, document.getElementById('window-${appId}'))" ondblclick="toggleMaximize('${appId}')">
-                <div class="title-text"><span class="title-glyph">${appDef.icon}</span><span>${appDef.name}</span><span class="title-path">~/bin/${appId}</span></div>
+                <div class="title-text">
+                    <span class="win-state standby">STANDBY</span>
+                    <h2 class="title-name">${appDef.name}</h2>
+                    <span class="title-path">~/bin/${appId}</span>
+                </div>
                 <div class="win-controls">
-                    <button class="win-btn" onclick="minimizeApp('${appId}')" title="Minimise">&#8211;</button>
-                    <button class="win-btn" onclick="toggleMaximize('${appId}')" title="Maximise">&#9633;</button>
-                    <button class="win-btn win-close" onclick="closeApp('${appId}')" title="Close (Esc)">&#215;</button>
+                    <button class="win-btn win-min" onclick="minimizeApp('${appId}')" title="Minimise" aria-label="Minimise ${appDef.name}">_</button>
+                    <button class="win-btn win-close" onclick="closeApp('${appId}')" title="Close (Esc)" aria-label="Close ${appDef.name}">x</button>
                 </div>
             </div>
             <div class="window-content" id="content-${appId}"></div>
@@ -469,7 +575,7 @@ async function openApp(appId) {
         `;
 
         container.appendChild(win);
-        openWindows[appId] = { el: win, appData, isMinimized: false };
+        openWindows[appId] = { el: win, appData, appDef, isMinimized: false };
         win.onmousedown = () => focusWindow(appId);
         
         // Ensure new window is focused
@@ -479,12 +585,68 @@ async function openApp(appId) {
     } catch (e) { console.error("OS: openApp failure", e); }
 }
 
+function activeWindowId() {
+    for (const id of Object.keys(openWindows)) {
+        const w = openWindows[id];
+        if (!w.isMinimized && w.el.classList.contains('active')) return id;
+    }
+    return null;
+}
+
+// The top-most window that is still showing (used when the focused one is
+// minimised or closed, so focus hands over instead of vanishing).
+function topWindowId(excludeId) {
+    let best = null, bestZ = -1;
+    for (const id of Object.keys(openWindows)) {
+        const w = openWindows[id];
+        if (id === excludeId || w.isMinimized) continue;
+        const z = parseInt(w.el.style.zIndex, 10) || 0;
+        if (z > bestZ) { bestZ = z; best = id; }
+    }
+    return best;
+}
+
+// Keep the ACTIVE / STANDBY title badges, the [ACTIVE] dock chip and the lit
+// rail rows in step with whichever window holds focus.
+function refreshWindowStates() {
+    const focused = activeWindowId();
+    Object.entries(openWindows).forEach(([id, w]) => {
+        const badge = w.el.querySelector('.win-state');
+        if (badge) {
+            const isActive = id === focused;
+            badge.textContent = isActive ? 'ACTIVE' : 'STANDBY';
+            badge.classList.toggle('active', isActive);
+            badge.classList.toggle('standby', !isActive);
+        }
+    });
+    const chip = document.getElementById('active-chip');
+    if (chip) {
+        const win = focused ? openWindows[focused] : null;
+        const def = win && win.appDef;
+        if (def) {
+            chip.classList.remove('empty');
+            chip.innerHTML = `<span class="chip-tag">[ACTIVE]</span> <span class="chip-glyph">${def.icon}</span> <span class="chip-name">${def.name}</span>`;
+        } else {
+            chip.classList.add('empty');
+            chip.innerHTML = '<span class="chip-tag">[ACTIVE]</span> <span class="chip-name">&mdash;</span>';
+        }
+    }
+    markRunningApps();
+}
+
 function minimizeApp(appId) {
     const win = openWindows[appId];
     if (!win) return;
+    const wasActive = win.el.classList.contains('active');
     win.isMinimized = true;
     win.el.classList.add('minimized');
+    win.el.classList.remove('active');
+    if (wasActive) {
+        const next = topWindowId(appId);
+        if (next) { focusWindow(next); return; }
+    }
     updateTaskbar();
+    refreshWindowStates();
 }
 
 function restoreApp(appId) {
@@ -534,9 +696,15 @@ function closeApp(appId) {
     const win = openWindows[appId];
     if (!win) return;
     if (appId === 'map' && mapInstance) { mapInstance.remove(); mapInstance = null; mapMarkers = {}; }
+    const wasActive = win.el.classList.contains('active');
     win.el.remove();
     delete openWindows[appId];
+    if (wasActive) {
+        const next = topWindowId();
+        if (next) { focusWindow(next); return; }
+    }
     updateTaskbar();
+    refreshWindowStates();
 }
 
 function focusWindow(appId) {
@@ -549,6 +717,7 @@ function focusWindow(appId) {
     win.el.classList.add('active');
     
     win.el.style.zIndex = ++zIndexCounter;
+    refreshWindowStates();
     updateTaskbar();
 }
 
@@ -604,7 +773,7 @@ async function updateTaskbar() {
             return `<button class="taskbar-btn ${isTop ? 'active' : ''} ${win.isMinimized ? 'minimized' : ''}"
                 onclick="winAction('${appId}')"><span class="tb-glyph">${appDef ? appDef.icon : '?'}</span>${appDef ? appDef.name : appId}</button>`;
         }).join('');
-        markRunningApps();
+        refreshWindowStates();
     } catch (e) { console.error("OS: updateTaskbar failure", e); }
 }
 
@@ -1188,6 +1357,7 @@ function update_hud(data) {
         gameState.player = { ...data.player }; 
         if (!MusicManager.currentId) MusicManager.play('default');
     }
+    lastTraceState = data.trace || { active: false, progress: 0 };
     const traceInd = document.getElementById('trace-indicator'), traceBar = document.getElementById('trace-bar-fill');
     if(traceInd && traceBar && data.trace) {
         if(data.trace.active) { 
@@ -1199,6 +1369,7 @@ function update_hud(data) {
             MusicManager.play('default'); 
         }
     }
+    applyTraceGuard(data.trace);
     updateHUD();
 }
 eel.expose(update_tasks);
@@ -1243,6 +1414,8 @@ document.addEventListener('keydown', async (e) => {
     // A focused button/role=button keeps Enter and Space for itself.
     const onControl = !!(e.target.closest && e.target.closest('button, a, select, [role="button"], [role="menuitem"]'));
     if (e.key === 'Escape') { const topWinId = Object.keys(openWindows).sort((a, b) => parseInt(openWindows[b].el.style.zIndex) - parseInt(openWindows[a].el.style.zIndex))[0]; if (topWinId) closeApp(topWinId); }
+    // "[" folds the launcher rail to its glyph column and back.
+    if (e.key === '[' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleRail();
     if (e.code === 'Space' && !onControl) { e.preventDefault(); const currentSpeed = gameState?.clock?.speed_multiplier || 1; await setSpeed(currentSpeed > 0 ? 0 : 1); showNotification(currentSpeed > 0 ? "Simulation Paused" : "Simulation Resumed", "info"); }
     // Ctrl+Tab cycles open windows. Plain Tab belongs to the browser: it moves
     // keyboard focus, and intercepting it trapped focus on <body> for good.

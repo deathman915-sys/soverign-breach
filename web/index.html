@@ -11,26 +11,54 @@
 </head>
 <body>
     <div id="desktop" data-backdrop="grid" inert oncontextmenu="showDesktopMenu(event)">
-        <div id="desktop-mark"><div class="mark-glyph">S//B</div><div class="mark-sub">SOVEREIGN SHELL</div></div>
+        <div id="desktop-mark"><div class="mark-glyph">S//B</div><div class="mark-sub">SOVEREIGN SHELL // LOCAL GATEWAY 127.0.0.1</div></div>
 
-        <!-- Top status bar -->
+        <!-- Top status bar: two-tier telemetry (value on top, tiny caption below) -->
         <div id="hud-top">
-            <div class="hud-segment">
-                <div class="hud-cell hud-brand" title="Sovereign Breach">S//B</div>
-                <div class="hud-cell"><span class="status-dot"></span><span id="player-handle">AGENT</span></div>
-                <div class="hud-cell balance hud-clickable" role="button" tabindex="0" onclick="openApp('finance')" title="Open finance"><span class="hud-label">CREDITS</span><span id="player-balance">0</span></div>
-                <div class="hud-cell"><span class="hud-label">LINK</span><span id="connection-status">LOCAL: 127.0.0.1</span></div>
-                <div class="hud-cell"><span id="neuromancer-display"></span></div>
+            <div class="hud-segment left">
+                <div class="hud-brand" title="Sovereign Breach">S//B</div>
+                <div class="hud-cell hud-identity">
+                    <span class="status-dot"></span>
+                    <div class="hud-tier">
+                        <span class="hud-value" id="player-handle">AGENT</span>
+                        <span class="hud-caption">HANDLE</span>
+                    </div>
+                </div>
+                <div class="hud-cell balance hud-clickable" role="button" tabindex="0" onclick="openApp('finance')" title="Open finance">
+                    <div class="hud-tier">
+                        <span class="hud-value hud-value-accent" id="player-balance">0</span>
+                        <span class="hud-caption">CREDITS</span>
+                    </div>
+                </div>
+                <div class="hud-cell">
+                    <div class="hud-tier">
+                        <span class="hud-value" id="connection-status">LOCAL: 127.0.0.1</span>
+                        <span class="hud-caption">LINK</span>
+                    </div>
+                </div>
+                <div class="hud-cell">
+                    <div class="hud-tier">
+                        <span class="hud-value hud-value-amber" id="neuromancer-display"></span>
+                        <span class="hud-caption">NEUROMANCER</span>
+                    </div>
+                </div>
             </div>
             <div class="hud-segment right">
-                <div class="hud-cell hud-clickable" role="button" tabindex="0" onclick="openApp('news')" title="Open news"><span id="clock-display">00:00:00, 24 Mar 2010</span></div>
-                <div class="hud-cell">
-                    <span class="hud-label">SIM</span>
-                    <div class="speed-controls">
-                        <button class="speed-btn" onclick="setSpeed(0)" title="Pause (Space)" aria-label="Pause">||</button>
-                        <button class="speed-btn" onclick="setSpeed(1)" title="Normal speed" aria-label="Normal speed">&gt;</button>
-                        <button class="speed-btn" onclick="setSpeed(3)" title="Fast" aria-label="Fast">&gt;&gt;</button>
-                        <button class="speed-btn" onclick="setSpeed(8)" title="Fastest" aria-label="Fastest">&gt;&gt;&gt;</button>
+                <div class="hud-cell hud-clickable" role="button" tabindex="0" onclick="openApp('news')" title="Open news">
+                    <div class="hud-tier hud-tier-end">
+                        <span class="hud-value" id="clock-display">00:00:00, 24 Mar 2010</span>
+                        <span class="hud-caption">CLOCK</span>
+                    </div>
+                </div>
+                <div class="hud-cell hud-sim">
+                    <div class="hud-tier">
+                        <div class="speed-controls" role="group" aria-label="Simulation speed">
+                            <button class="speed-btn" data-speed="0" onclick="setSpeed(0)" title="Pause (Space)" aria-label="Pause">||</button>
+                            <button class="speed-btn" data-speed="1" onclick="setSpeed(1)" title="Normal speed" aria-label="Normal speed">&gt;</button>
+                            <button class="speed-btn" data-speed="3" onclick="setSpeed(3)" title="Fast" aria-label="Fast">&gt;&gt;</button>
+                            <button class="speed-btn" data-speed="8" onclick="setSpeed(8)" title="Fastest" aria-label="Fastest">&gt;&gt;&gt;</button>
+                        </div>
+                        <span class="hud-caption">SIM</span>
                     </div>
                 </div>
             </div>
@@ -64,9 +92,9 @@
     <!-- Dock -->
     <div id="taskbar" inert>
         <button id="start-btn" onclick="toggleStartMenu()" title="Programs" aria-haspopup="true" aria-expanded="false">APPS</button>
+        <span id="active-chip" class="active-chip empty" aria-live="polite"><span class="chip-tag">[ACTIVE]</span> <span class="chip-name">&mdash;</span></span>
         <div id="taskbar-buttons"></div>
         <div class="taskbar-spacer"></div>
-        <div class="taskbar-clock" id="taskbar-clock">00:00:00</div>
         <button class="taskbar-btn danger" onclick="eel.attempt_connect('127.0.0.1')" title="Drop the remote link and return to your gateway">DISCONNECT</button>
     </div>
 

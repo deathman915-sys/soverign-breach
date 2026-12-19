@@ -7,29 +7,38 @@
  * the older variable names (--cyan, --p-blue, --d-blue, --b-blue, --green,
  * --text-dim ...), so those are mapped onto the palette below instead of being
  * renamed in hundreds of inline styles.
+ *
+ * Shell layout follows Direction 3 ("labelled cyberdeck"): a collapsible
+ * grouped left rail, a two-tier top telemetry bar, static window chrome with
+ * ACTIVE / STANDBY title badges and a dock with an [ACTIVE] chip.
  */
 
 :root {
-    /* Palette */
-    --sb-bg: #05090b;
-    --sb-bg-2: #081014;
-    --sb-panel: #0a1317;
-    --sb-panel-2: #0e1a1f;
-    --sb-line: #17262d;
-    --sb-line-2: #24404a;
-    --sb-text: #c5d3d8;
-    --sb-text-dim: #6f868f;
-    --sb-accent: #3ce6a5;      /* phosphor green: your machine, success */
-    --sb-accent-soft: rgba(60, 230, 165, 0.12);
-    --sb-signal: #56c8e6;      /* cyan: remote systems, headings */
+    /* Palette (Stitch design tokens) */
+    --sb-bg: #081010;            /* surface-container-lowest */
+    --sb-bg-2: #0d1515;          /* surface */
+    --sb-panel: #151d1d;         /* surface-container-low */
+    --sb-panel-2: #192121;       /* surface-container */
+    --sb-panel-3: #232b2b;       /* surface-container-high */
+    --sb-line: #1f2b2a;
+    --sb-line-2: #3c4a46;        /* outline-variant */
+    --sb-text: #dce4e4;          /* on-surface */
+    --sb-text-mid: #bacac5;      /* on-surface-variant */
+    --sb-text-dim: #859490;      /* outline */
+    --sb-accent: #57f1db;        /* primary */
+    --sb-accent-strong: #2dd4bf; /* primary-container */
+    --sb-accent-ink: #003731;    /* on-primary */
+    --sb-accent-soft: rgba(87, 241, 219, 0.10);
+    --sb-signal: #56c8e6;        /* cyan: remote systems, headings */
     --sb-signal-soft: rgba(86, 200, 230, 0.12);
-    --sb-amber: #ffb547;
-    --sb-danger: #ff4f63;
-    --sb-danger-soft: rgba(255, 79, 99, 0.14);
+    --sb-amber: #ffac5a;         /* warning */
+    --sb-danger: #fb7185;        /* accent */
+    --sb-danger-soft: rgba(251, 113, 133, 0.16);
 
-    --sb-hud-h: 32px;
-    --sb-dock-h: 38px;
-    --sb-rail-w: 52px;
+    --sb-hud-h: 46px;
+    --sb-dock-h: 40px;
+    --sb-rail-w: 176px;
+    --sb-rail-w-collapsed: 56px;
     --sb-font: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
 
     /* Older names used by the app screens */
@@ -43,6 +52,10 @@
     --yellow: #f2d65c;
     --text-dim: var(--sb-text-dim);
 }
+
+/* The rail folds down to a glyph column; every shell piece positioned from
+   --sb-rail-w (windows area, mark, tooltip) follows it automatically. */
+body.rail-collapsed { --sb-rail-w: var(--sb-rail-w-collapsed); }
 
 * { box-sizing: border-box; }
 
@@ -66,8 +79,9 @@ input, button, select, textarea { font-family: inherit; }
 
 /* Keyboard focus: every control shows where the keyboard is, mouse clicks do not. */
 :focus-visible { outline: 1px solid var(--sb-signal); outline-offset: 2px; }
-.rail-btn:focus-visible, .taskbar-btn:focus-visible, .speed-btn:focus-visible,
-#start-btn:focus-visible, .win-btn:focus-visible, .start-item:focus-visible { outline-offset: -2px; }
+.rail-btn:focus-visible, .rail-toggle:focus-visible, .taskbar-btn:focus-visible,
+.speed-btn:focus-visible, #start-btn:focus-visible, .win-btn:focus-visible,
+.start-item:focus-visible { outline-offset: -2px; }
 button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 [role="menuitem"]:focus:not(:focus-visible) { outline: none; }
 
@@ -79,7 +93,7 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
     position: absolute; inset: 0;
     background-color: var(--sb-bg);
     background-image:
-        radial-gradient(ellipse at 50% 45%, rgba(60, 230, 165, 0.06) 0%, transparent 60%),
+        radial-gradient(ellipse at 50% 45%, rgba(45, 212, 191, 0.06) 0%, transparent 60%),
         linear-gradient(var(--sb-line) 1px, transparent 1px),
         linear-gradient(90deg, var(--sb-line) 1px, transparent 1px);
     background-size: 100% 100%, 48px 48px, 48px 48px;
@@ -98,13 +112,17 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
     position: absolute; left: calc(50% + var(--sb-rail-w) / 2); top: 50%;
     transform: translate(-50%, -50%);
     text-align: center; pointer-events: none; z-index: 1;
-    color: var(--sb-line-2); letter-spacing: 6px;
+    color: var(--sb-text-dim); letter-spacing: 4px;
+    transition: left 0.16s ease-out;
 }
 #desktop-mark .mark-glyph {
-    font-size: 54px; font-weight: bold; line-height: 1;
-    color: transparent; -webkit-text-stroke: 1px var(--sb-line-2);
+    font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: 3px;
+    color: rgba(133, 148, 144, 0.42);
 }
-#desktop-mark .mark-sub { font-size: 10px; margin-top: 8px; }
+#desktop-mark .mark-sub {
+    font-size: 10px; margin-top: 10px; letter-spacing: 2.5px;
+    color: var(--sb-text-mid); opacity: 0.8;
+}
 
 /* A very light scanline + vignette over everything, under the menus */
 .crt-overlay {
@@ -115,47 +133,65 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 }
 
 /* ------------------------------------------------------------------ */
-/* Top status bar                                                       */
+/* Top status bar: two-tier telemetry                                   */
 /* ------------------------------------------------------------------ */
 
 #hud-top {
     position: absolute; top: 0; left: 0; right: 0; height: var(--sb-hud-h);
     display: flex; align-items: stretch; justify-content: space-between;
-    background: linear-gradient(180deg, var(--sb-panel-2), var(--sb-panel));
+    background: var(--sb-panel);
     border-bottom: 1px solid var(--sb-line-2);
     z-index: 1000; font-size: 11px;
 }
-.hud-segment { display: flex; align-items: stretch; }
+.hud-segment { display: flex; align-items: stretch; min-width: 0; }
 .hud-cell {
-    display: flex; align-items: center; gap: 6px;
-    padding: 0 12px; border-right: 1px solid var(--sb-line);
-    white-space: nowrap;
+    display: flex; align-items: center;
+    padding: 0 14px; border-right: 1px solid var(--sb-line);
+    white-space: nowrap; min-width: 0;
 }
 .hud-segment.right .hud-cell { border-right: none; border-left: 1px solid var(--sb-line); }
-.hud-label { color: var(--sb-text-dim); font-size: 9px; letter-spacing: 1px; }
-.hud-brand {
-    color: #000; background: var(--sb-accent); font-weight: bold;
-    letter-spacing: 2px; padding: 0 10px; border-right: none;
-    width: var(--sb-rail-w); justify-content: center;
+.hud-tier { display: flex; flex-direction: column; justify-content: center; gap: 2px; line-height: 1; }
+.hud-tier-end { align-items: flex-end; }
+.hud-value {
+    font-size: 13px; font-weight: 700; letter-spacing: 0.2px;
+    color: var(--sb-text); font-variant-numeric: tabular-nums;
 }
+.hud-caption {
+    font-size: 9px; line-height: 10px; letter-spacing: 1.4px; font-weight: 500;
+    color: var(--sb-text-dim); text-transform: uppercase;
+}
+.hud-brand {
+    width: 64px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--sb-accent-strong); color: var(--sb-accent-ink);
+    font-weight: 700; font-size: 14px; letter-spacing: 2px;
+}
+.hud-identity { gap: 8px; }
 .hud-clickable { cursor: pointer; }
 .hud-clickable:hover { background: var(--sb-accent-soft); }
 
-#player-handle { color: var(--sb-accent); font-weight: bold; }
+#player-handle { color: var(--sb-accent); }
 .balance { color: var(--sb-accent); }
-#connection-status { color: var(--sb-signal); }
-#neuromancer-display { color: var(--sb-amber); font-size: 10px; }
+#player-balance { color: var(--sb-accent); }
+#connection-status { color: var(--sb-accent); font-weight: 400; }
+#neuromancer-display { color: var(--sb-amber); font-size: 11px; font-weight: 400; }
 .status-dot {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: var(--sb-accent); box-shadow: 0 0 6px var(--sb-accent);
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    background: var(--sb-accent-strong); box-shadow: 0 0 8px var(--sb-accent-strong);
 }
 
-.speed-controls { display: flex; gap: 2px; }
+.speed-controls { display: flex; gap: 3px; }
 .speed-btn {
-    background: transparent; border: 1px solid var(--sb-line-2); color: var(--sb-text-dim);
+    background: var(--sb-panel-2); border: 1px solid var(--sb-line-2); color: var(--sb-text-dim);
     padding: 2px 7px; cursor: pointer; font-size: 10px; line-height: 14px;
+    border-radius: 2px;
 }
 .speed-btn:hover { color: var(--sb-text); border-color: var(--sb-accent); }
+.speed-btn.active {
+    background: var(--sb-accent-strong); border-color: var(--sb-accent-strong);
+    color: var(--sb-accent-ink); font-weight: 700;
+}
+.hud-sim .hud-caption { margin-top: 1px; }
 
 /* Trace meter: a red strip just under the status bar while you are traced */
 #trace-indicator {
@@ -175,36 +211,104 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 }
 
 /* ------------------------------------------------------------------ */
-/* Launcher rail (left)                                                 */
+/* Launcher rail (left): labelled cyberdeck column                      */
 /* ------------------------------------------------------------------ */
 
 #launcher-rail {
     position: absolute; top: var(--sb-hud-h); bottom: var(--sb-dock-h); left: 0;
     width: var(--sb-rail-w); z-index: 900;
-    background: rgba(8, 16, 20, 0.92); border-right: 1px solid var(--sb-line-2);
-    display: flex; flex-direction: column; align-items: center;
-    padding: 8px 0; gap: 4px; overflow-y: auto; overflow-x: hidden;
-    scrollbar-width: none;
+    background: var(--sb-panel); border-right: 1px solid var(--sb-line-2);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 8px 8px 8px 10px; overflow: hidden;
+    transition: width 0.16s ease-out, padding 0.16s ease-out;
 }
-#launcher-rail::-webkit-scrollbar { display: none; }
-.rail-group-gap { height: 1px; width: 28px; flex: none; background: var(--sb-line-2); margin: 4px 0; }
+.rail-list {
+    flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+    display: flex; flex-direction: column; gap: 10px;
+    scrollbar-width: none; padding-right: 2px;
+}
+.rail-list::-webkit-scrollbar { display: none; }
+.rail-section { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.rail-caption {
+    font-size: 9px; line-height: 14px; letter-spacing: 1.3px; text-transform: uppercase;
+    color: var(--sb-text-dim); padding: 2px 4px 3px;
+    white-space: nowrap; overflow: hidden;
+}
 .rail-btn {
-    position: relative; width: 36px; height: 36px; flex: none;
-    display: flex; align-items: center; justify-content: center;
-    background: var(--sb-panel); border: 1px solid var(--sb-line-2);
-    color: var(--sb-text-dim); font-weight: bold; font-size: 14px; cursor: pointer;
+    position: relative; width: 100%; height: 30px; flex: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 8px 0 7px;
+    background: var(--sb-panel-2); border: 1px solid var(--sb-line-2);
+    color: var(--sb-text); font-size: 12px; text-align: left; cursor: pointer;
+    white-space: nowrap; overflow: hidden;
+    transition: background 0.1s, border-color 0.1s, color 0.1s;
 }
-.rail-btn:hover { color: var(--sb-accent); border-color: var(--sb-accent); background: var(--sb-accent-soft); }
-.rail-btn.running::before {
-    content: ""; position: absolute; left: -8px; top: 10px; bottom: 10px; width: 3px;
-    background: var(--sb-accent); box-shadow: 0 0 6px var(--sb-accent);
+.rail-btn:hover { border-color: var(--sb-accent); color: var(--sb-accent); background: var(--sb-panel-3); }
+.rail-glyph {
+    width: 18px; flex: none; text-align: center;
+    font-weight: 700; font-size: 12px; color: var(--sb-text-dim);
 }
-.rail-btn.running { color: var(--sb-text); }
+.rail-btn:hover .rail-glyph { color: var(--sb-accent); }
+.rail-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+/* Open program: lit mark on the row's left edge. */
+.rail-btn.running { box-shadow: inset 3px 0 0 var(--sb-accent-strong); }
+.rail-btn.running .rail-glyph { color: var(--sb-text); }
+/* Focused program: bright row, like the active window's border. */
+.rail-btn.active {
+    background: var(--sb-panel-3); border-color: var(--sb-accent); color: var(--sb-accent);
+    box-shadow: inset 3px 0 0 var(--sb-accent-strong), 0 0 0 1px rgba(87, 241, 219, 0.12);
+}
+.rail-btn.active .rail-glyph { color: var(--sb-accent); }
+
+.rail-footer { flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
+.rail-toggle {
+    width: 100%; height: 24px;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    background: transparent; border: 1px solid var(--sb-line-2); color: var(--sb-text-dim);
+    font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase;
+    cursor: pointer; white-space: nowrap; overflow: hidden;
+}
+.rail-toggle:hover { border-color: var(--sb-accent); color: var(--sb-accent); }
+.rail-key { color: var(--sb-text-mid); font-weight: 700; }
+.rail-toggle:hover .rail-key { color: var(--sb-accent); }
+
+.trace-guard {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 6px 4px; background: var(--sb-bg); border: 1px solid var(--sb-line-2);
+    color: var(--sb-accent); font-size: 10px; letter-spacing: 0.4px;
+    white-space: nowrap; overflow: hidden;
+}
+.tg-dot {
+    width: 6px; height: 6px; border-radius: 50%; flex: none;
+    background: var(--sb-accent-strong); box-shadow: 0 0 6px var(--sb-accent-strong);
+}
+.tg-prefix { color: var(--sb-text-mid); }
+#trace-guard-state { color: var(--sb-accent); font-weight: 700; }
+.trace-guard.active { border-color: var(--sb-danger); background: rgba(40, 6, 12, 0.9); }
+.trace-guard.active .tg-dot {
+    background: var(--sb-danger); box-shadow: 0 0 8px var(--sb-danger);
+    animation: sb-blink 1s steps(1) infinite;
+}
+.trace-guard.active #trace-guard-state { color: var(--sb-danger); }
+
+/* Folded rail: glyph column only */
+body.rail-collapsed #launcher-rail { padding: 8px 6px; }
+body.rail-collapsed .rail-caption {
+    height: 1px; padding: 0; margin: 2px 0; font-size: 0; line-height: 0;
+    letter-spacing: 0; background: var(--sb-line-2);
+}
+body.rail-collapsed .rail-btn { justify-content: center; padding: 0; gap: 0; }
+body.rail-collapsed .rail-name { display: none; }
+body.rail-collapsed .rail-glyph { width: auto; }
+body.rail-collapsed .rail-footer { gap: 4px; }
+body.rail-collapsed .tg-prefix { display: none; }
+body.rail-collapsed .trace-guard { font-size: 8px; letter-spacing: 0.2px; padding: 5px 2px; gap: 3px; }
+body.rail-collapsed .rail-toggle { font-size: 11px; letter-spacing: 0; }
 
 /* One shared label beside the rail; a label inside the rail would be cut off
    by its scroll box */
 #rail-tip {
-    position: fixed; left: calc(var(--sb-rail-w) + 4px); z-index: 1600;
+    position: fixed; left: calc(var(--sb-rail-w) + 6px); z-index: 1600;
     background: var(--sb-panel-2); border: 1px solid var(--sb-accent); color: var(--sb-text);
     font-size: 10px; letter-spacing: 1px; padding: 3px 8px;
     white-space: nowrap; pointer-events: none; transform: translateY(-50%);
@@ -222,7 +326,7 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 
 .app-window {
     position: absolute; display: none; flex-direction: column;
-    background: rgba(7, 13, 16, 0.97);
+    background: rgba(8, 16, 16, 0.98);
     border: 1px solid var(--sb-line-2);
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
     overflow: hidden; pointer-events: auto;
@@ -230,38 +334,52 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 }
 .app-window.open { display: flex; }
 .app-window.minimized { display: none; }
+/* Focused window: 2px green frame drawn with border + ring, no reflow. */
 .app-window.active {
     border-color: var(--sb-accent);
-    box-shadow: 0 0 0 1px rgba(60, 230, 165, 0.15), 0 12px 36px rgba(0, 0, 0, 0.65), 0 0 24px rgba(60, 230, 165, 0.08);
+    box-shadow: 0 0 0 1px var(--sb-accent), 0 12px 36px rgba(0, 0, 0, 0.65), 0 0 24px rgba(87, 241, 219, 0.10);
 }
-.app-window.maximized { border-width: 0 0 0 1px; box-shadow: none; }
+.app-window.maximized { box-shadow: none; }
+.app-window.maximized.active {
+    box-shadow: 0 0 0 1px var(--sb-accent), inset 0 0 0 1px var(--sb-accent);
+}
 
 .app-window .title-bar {
-    flex: none; height: 26px;
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 0 4px 0 8px; cursor: move;
+    flex: none; height: 30px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 6px 0 8px; cursor: move;
     background: var(--sb-panel); border-bottom: 1px solid var(--sb-line);
-    color: var(--sb-text-dim); font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--sb-text-mid);
 }
-.app-window.active .title-bar { background: var(--sb-panel-2); color: var(--sb-text); border-bottom-color: var(--sb-line-2); }
-.title-text { display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; }
-.title-glyph {
-    width: 16px; height: 16px; flex: none;
-    display: flex; align-items: center; justify-content: center;
-    border: 1px solid var(--sb-line-2); color: var(--sb-text-dim); font-size: 9px; font-weight: bold;
+.app-window.active .title-bar {
+    background: var(--sb-panel-3); border-bottom-color: var(--sb-accent); color: var(--sb-text);
 }
-.app-window.active .title-glyph { border-color: var(--sb-accent); color: #000; background: var(--sb-accent); }
-.title-path { color: var(--sb-text-dim); text-transform: none; letter-spacing: 0; }
+.title-text { display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; min-width: 0; }
+.win-state {
+    flex: none; padding: 2px 5px; line-height: 11px;
+    font-size: 9px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase;
+    border: 1px solid var(--sb-line-2); color: var(--sb-text-dim); background: transparent;
+}
+.win-state.active {
+    background: var(--sb-accent-strong); border-color: var(--sb-accent-strong);
+    color: var(--sb-accent-ink);
+}
+.title-name {
+    margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.4px;
+    color: var(--sb-text-mid); overflow: hidden; text-overflow: ellipsis;
+}
+.app-window.active .title-name { color: var(--sb-text); }
+.title-path { color: var(--sb-text-dim); font-size: 10px; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.win-controls { display: flex; gap: 3px; }
+.win-controls { display: flex; gap: 4px; flex: none; }
 .win-btn {
-    width: 20px; height: 18px; padding: 0;
+    width: 22px; height: 20px; padding: 0;
     display: flex; align-items: center; justify-content: center;
     background: transparent; border: 1px solid var(--sb-line-2); color: var(--sb-text-dim);
-    font-size: 10px; cursor: pointer; line-height: 1;
+    font-size: 11px; cursor: pointer; line-height: 1;
 }
 .win-btn:hover { border-color: var(--sb-accent); color: var(--sb-accent); }
-.win-close:hover { border-color: var(--sb-danger); color: #fff; background: var(--sb-danger); }
+.win-close:hover { border-color: var(--sb-danger); color: #1a0006; background: var(--sb-danger); }
 
 .app-window .window-content { flex: 1; overflow: auto; position: relative; }
 
@@ -337,32 +455,45 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 
 #taskbar {
     position: absolute; bottom: 0; left: 0; right: 0; height: var(--sb-dock-h);
-    display: flex; align-items: center; gap: 3px; padding: 0 6px 0 0;
-    background: linear-gradient(0deg, var(--sb-panel-2), var(--sb-panel));
+    display: flex; align-items: center; gap: 8px; padding: 0 8px;
+    background: var(--sb-panel);
     border-top: 1px solid var(--sb-line-2);
     z-index: 1500;
 }
 #start-btn {
-    height: 100%; width: var(--sb-rail-w); margin-right: 6px; flex: none;
-    background: var(--sb-accent); color: #000; border: none;
-    font-size: 11px; font-weight: bold; letter-spacing: 1px; cursor: pointer;
+    height: 28px; min-width: 70px; padding: 0 16px; flex: none;
+    background: var(--sb-accent-strong); color: var(--sb-accent-ink); border: none;
+    font-size: 12px; font-weight: 700; letter-spacing: 1.5px; cursor: pointer;
 }
-#start-btn:hover, #start-btn.open { background: #7cf5c7; }
-#taskbar-buttons { display: flex; gap: 3px; overflow: hidden; min-width: 0; }
+#start-btn:hover, #start-btn.open { background: var(--sb-accent); }
+
+.active-chip {
+    display: flex; align-items: center; gap: 6px; flex: none;
+    max-width: 240px; padding: 0 6px; overflow: hidden;
+    font-size: 11px; letter-spacing: 0.4px; color: var(--sb-text); white-space: nowrap;
+}
+.active-chip .chip-tag { color: var(--sb-accent); font-weight: 700; }
+.active-chip .chip-glyph { color: var(--sb-text-dim); font-weight: 700; }
+.active-chip .chip-name { overflow: hidden; text-overflow: ellipsis; }
+.active-chip.empty .chip-name { color: var(--sb-text-dim); }
+
+#taskbar-buttons { display: flex; gap: 4px; overflow: hidden; min-width: 0; }
 .taskbar-btn {
-    height: 26px; display: flex; align-items: center; gap: 6px;
+    height: 28px; display: flex; align-items: center; gap: 6px;
     background: transparent; border: 1px solid var(--sb-line-2); color: var(--sb-text-dim);
     padding: 0 10px; cursor: pointer; font-size: 10px;
-    text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap;
+    text-transform: uppercase; letter-spacing: 0.6px; white-space: nowrap;
 }
 .taskbar-btn:hover { border-color: var(--sb-accent); color: var(--sb-text); }
-.taskbar-btn.active { background: var(--sb-accent-soft); border-color: var(--sb-accent); color: var(--sb-accent); }
+.taskbar-btn.active { background: var(--sb-panel-3); border-color: var(--sb-accent); color: var(--sb-accent); }
 .taskbar-btn.minimized { opacity: 0.5; border-style: dashed; }
-.taskbar-btn .tb-glyph { font-weight: bold; }
+.taskbar-btn .tb-glyph { font-weight: 700; }
 .taskbar-spacer { flex: 1; }
-.taskbar-clock { color: var(--sb-signal); font-size: 11px; margin: 0 10px; letter-spacing: 1px; }
-.taskbar-btn.danger { border-color: rgba(255, 79, 99, 0.6); color: var(--sb-danger); }
-.taskbar-btn.danger:hover { background: var(--sb-danger); color: #fff; border-color: var(--sb-danger); }
+.taskbar-btn.danger {
+    background: #891933; border-color: var(--sb-danger); color: #ff97a3;
+    font-weight: 700; letter-spacing: 1px; padding: 0 16px;
+}
+.taskbar-btn.danger:hover { background: #b02243; color: #fff; border-color: var(--sb-danger); }
 
 /* ------------------------------------------------------------------ */
 /* Launcher menu (opened from the dock)                                 */
@@ -523,4 +654,5 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 @media (prefers-reduced-motion: reduce) {
     .boot-cursor { animation: none; }
     .notif-item { transition: none; }
+    #launcher-rail, #desktop-mark { transition: none; }
 }
