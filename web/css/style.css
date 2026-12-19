@@ -81,7 +81,7 @@ input, button, select, textarea { font-family: inherit; }
 :focus-visible { outline: 1px solid var(--sb-signal); outline-offset: 2px; }
 .rail-btn:focus-visible, .rail-toggle:focus-visible, .taskbar-btn:focus-visible,
 .speed-btn:focus-visible, #start-btn:focus-visible, .win-btn:focus-visible,
-.start-item:focus-visible { outline-offset: -2px; }
+.start-item:focus-visible, .hud-audio:focus-visible { outline-offset: -2px; }
 button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
 [role="menuitem"]:focus:not(:focus-visible) { outline: none; }
 
@@ -192,6 +192,10 @@ button:focus:not(:focus-visible), [role="button"]:focus:not(:focus-visible),
     color: var(--sb-accent-ink); font-weight: 700;
 }
 .hud-sim .hud-caption { margin-top: 1px; }
+/* VOICE / SFX master toggles: lit accent when on, dimmed when muted. */
+.hud-audio .hud-value { font-size: 11px; letter-spacing: 1px; }
+.hud-audio:not(.muted) .hud-value { color: var(--sb-accent); }
+.hud-audio.muted .hud-value, .hud-audio.muted .hud-caption { opacity: 0.35; }
 
 /* Trace meter: a red strip just under the status bar while you are traced */
 #trace-indicator {

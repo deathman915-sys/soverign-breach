@@ -235,6 +235,10 @@ async function initOS() {
         updateHUD(); buildStartMenu(); await buildLauncherRail();
         await setSpeed(1);
         await maybeOpenTutorial();
+        VoiceSystem.syncToggle();
+        syncSfxToggle();
+        // Land the boot line just after the boot log has finished typing out.
+        setTimeout(() => VoiceSystem.play('boot'), 800);
     } catch (e) { console.error("OS: Boot failure", e); }
 }
 
@@ -370,6 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // -------------------------------------------------------------------------
 const RAIL_CATEGORY_LABELS = { network: 'NETWORK', system: 'SYSTEM', finance: 'FINANCE', tools: 'TOOLS' };
 let lastTraceState = { active: false, progress: 0 };
+let traceHalfCued = false;
 
 function syncRailToggle(btn) {
     if (!btn) return;
@@ -980,6 +985,7 @@ async function mapConnectSelected() {
     const res = await eel.attempt_connect(mapSelectedNode)();
     if (res.success) {
         showNotification("Connected", "info");
+        playCue('connect', 'connect');
         await openApp('remote');
         // openApp only focuses an already-open Remote; re-render it for the new server.
         refreshRemote();
@@ -1050,6 +1056,7 @@ async function initMapApp(data) {
                 const res = await eel.attempt_connect(n.ip)();
                 if (res.success) {
                     showNotification("Connected to " + n.ip, "info");
+                    playCue('connect', 'connect');
                     await openApp('remote');
                     // openApp only focuses an already-open Remote; re-render it for the new server.
                     refreshRemote();
@@ -1071,14 +1078,14 @@ function renderRemote(el, data) {
     if (currentRemoteIp) refreshRemote();
 }
 
-async function remoteConnect() { const ip = document.getElementById('remote-ip-input').value; if(!ip) return; const res = await eel.attempt_connect(ip)(); if (res.success) { currentRemoteIp = ip; refreshRemote(); } else showNotification("Failed: " + res.error, "critical"); }
-async function remoteDisconnect() { await eel.disconnect()(); currentRemoteIp = null; refreshApp('remote'); }
+async function remoteConnect() { const ip = document.getElementById('remote-ip-input').value; if(!ip) return; const res = await eel.attempt_connect(ip)(); if (res.success) { currentRemoteIp = ip; playCue('connect', 'connect'); refreshRemote(); } else showNotification("Failed: " + res.error, "critical"); }
+async function remoteDisconnect() { await eel.disconnect()(); currentRemoteIp = null; playCue('disconnect', 'disconnect'); refreshApp('remote'); }
 
 async function refreshRemote() {
     if (!currentRemoteIp) return;
     try {
         const data = await eel.get_remote_state(currentRemoteIp)(); const content = document.getElementById('remote-content'); if (!content) return;
-        if (data && data.password_unlocked) showNotification("Password cracked — you're in", "info");
+        if (data && data.password_unlocked) { showNotification("Password cracked — you're in", "info"); playCue('cracked', 'crack'); }
         document.getElementById('srv-name').textContent = data.server.name; document.getElementById('srv-ip').textContent = data.server.ip;
         const sec = data.server.security; ['proxy','firewall','monitor','encrypter'].forEach(s => updateSecurityStackBar(s, sec[s]));
         const trace = document.getElementById('trace-indicator-remote'); if (trace) { if (data.trace_active) { trace.classList.remove('hidden'); document.getElementById('trace-fill-remote').style.width = data.trace_progress + '%'; } else trace.classList.add('hidden'); }
@@ -1374,7 +1381,7 @@ async function serverBuyModular(type, model) {
 
 function renderMissions(el, data) {
     const active = data.active || [], available = data.available || [];
-    const card = (m, btn) => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.3); display:flex; justify-content:space-between; align-items:center; gap:10px;"><div><div style="color:#fff; font-size:11px;">${m.employer || m.type}: ${m.description || ''}</div><div style="color:var(--green); font-size:9px;">Payment: ${m.payment}c${m.target_ip ? ` | Target: <span style="color:var(--cyan); cursor:pointer;" onclick="interactWithIP('${m.target_ip}')">${m.target_ip}</span>` : ''}</div></div>${btn}</div>`;
+    const card = (m, btn) => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.3); display:flex; justify-content:space-between; align-items:center; gap:10px;"><div><div style="color:#fff; font-size:11px;">${m.employer || m.type}: ${m.description || ''}</div>${m.brief ? `<div class="mission-brief" style="color:var(--text-dim); font-size:9px; line-height:1.4; white-space:pre-line; margin:5px 0;">${m.brief}</div>` : ''}<div style="color:var(--green); font-size:9px;">Payment: ${m.payment}c${m.target_ip ? ` | Target: <span style="color:var(--cyan); cursor:pointer;" onclick="interactWithIP('${m.target_ip}')">${m.target_ip}</span>` : ''}</div></div>${btn}</div>`;
     el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,10,20,0.4);">
         <div style="color:var(--yellow); font-weight:bold; margin-bottom:10px; border-bottom:1px solid #222; padding-bottom:5px;">ACTIVE CONTRACTS</div>
         ${active.map(m => card(m, `<button class="menu-btn" style="font-size:9px;" onclick="completeMission(${m.id})">COMPLETE</button>`)).join('') || '<div style="color:#333; text-align:center; margin-bottom:10px;">No active contracts</div>'}
@@ -1384,11 +1391,11 @@ function renderMissions(el, data) {
 }
 async function completeMission(id) {
     const res = await eel.complete_mission(id)();
-    if (res.success) showNotification(`Mission complete: +${res.payment}c`, "info");
+    if (res.success) { showNotification(`Mission complete: +${res.payment}c`, "info"); playCue('complete', 'cash'); }
     else showNotification(res.error || "Not done yet", "critical");
     refreshApp('missions'); refreshApp('messages');
 }
-function renderNews(el, data) { const articles = data.news || []; el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,5,10,0.8);"><div style="color:var(--cyan); font-weight:bold; margin-bottom:10px;">NEWS FEED</div>${articles.map(a => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.4);"><div style="color:#fff; font-size:11px;">${a.headline}</div><div style="color:var(--text-dim); font-size:9px;">${a.date}</div></div>`).join('') || '<div style="color:#333; text-align:center;">No news</div>'}</div>`; }
+function renderNews(el, data) { const articles = data.news || []; el.innerHTML = `<div style="padding:15px; overflow-y:auto; height:100%; background:rgba(0,5,10,0.8);"><div style="color:var(--cyan); font-weight:bold; margin-bottom:10px;">NEWS FEED</div>${articles.map(a => `<div style="border:1px solid #222; padding:10px; margin-bottom:5px; background:rgba(0,0,0,0.4);"><div style="color:#fff; font-size:11px;">${a.headline}</div><div style="color:var(--text-dim); font-size:9px;">${a.date}</div>${a.body ? `<div style="color:var(--text-dim); font-size:9px; line-height:1.45; margin-top:5px;">${a.body}</div>` : ''}</div>`).join('') || '<div style="color:#333; text-align:center;">No news</div>'}</div>`; }
 
 // ---------------------------------------------------------------------------
 // Tutorial: onboarding steps come from core/apps/tutorial.py (copy, audio and
@@ -1553,6 +1560,128 @@ function renderTutorial(el, data) {
     tutorialPollTimer = setInterval(checkStep, 1000);
 }
 
+// ---------------------------------------------------------------------------
+// System voice lines (SOVEREIGN SHELL, one OGG per event under
+// assets/audio/voice/) and the SFX master mute. Voice and SFX are separate
+// features with their own persisted toggles ('sb.voiceMuted', 'sb.sfxMuted');
+// neither plays before the first user gesture (autoplay policy). Each event
+// fires exactly one cue: the voice line if it can play, otherwise the SFX
+// fallback (see playCue).
+// ---------------------------------------------------------------------------
+const VoiceSystem = {
+    base: 'assets/audio/voice/',
+    current: null,
+    queue: [],
+    lastPlayed: {},
+    antiSpamMs: 3000,
+    maxQueueWaitMs: 1500,
+    interacted: false,
+    init() {
+        // Arm playback on the first real user gesture.
+        const arm = () => { this.interacted = true; };
+        ['pointerdown', 'mousedown', 'keydown', 'touchstart'].forEach(ev =>
+            document.addEventListener(ev, arm, { capture: true, passive: true }));
+        this.syncToggle();
+    },
+    muted() {
+        try { return localStorage.getItem('sb.voiceMuted') === '1'; } catch (e) { return false; }
+    },
+    setMuted(muted) {
+        try { localStorage.setItem('sb.voiceMuted', muted ? '1' : '0'); } catch (e) { /* storage may be off */ }
+        if (muted) this.stop();
+        this.syncToggle();
+    },
+    toggle() { this.setMuted(!this.muted()); },
+    syncToggle() {
+        const btn = document.getElementById('voice-toggle');
+        if (!btn) return;
+        const on = !this.muted();
+        btn.classList.toggle('active', on);
+        btn.classList.toggle('muted', !on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.setAttribute('aria-label', on ? 'Mute system voice' : 'Unmute system voice');
+        const cap = document.getElementById('voice-state');
+        if (cap) cap.textContent = on ? 'ON' : 'OFF';
+    },
+    play(key) {
+        if (!key || this.muted() || !this.interacted) return false;
+        const now = Date.now();
+        if (this.lastPlayed[key] && now - this.lastPlayed[key] < this.antiSpamMs) return false;
+        // Drop lines that have been waiting too long so stale cues never talk.
+        this.queue = this.queue.filter(q => now - q.at <= this.maxQueueWaitMs);
+        this.lastPlayed[key] = now;
+        this.queue.push({ key, at: now });
+        this.drain();
+        return true;
+    },
+    drain() {
+        if (this.current) return;
+        while (this.queue.length) {
+            const item = this.queue.shift();
+            if (Date.now() - item.at > this.maxQueueWaitMs) continue;
+            const audio = new Audio(`${this.base}${item.key}.ogg`);
+            this.current = audio;
+            let finished = false;
+            const done = () => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(watchdog);
+                if (this.current === audio) { this.current = null; this.drain(); }
+            };
+            // Watchdog: a failed/stalled element must not block the queue forever.
+            const watchdog = setTimeout(done, 4000);
+            audio.onended = done;
+            audio.onerror = done;
+            const p = audio.play();
+            if (p && p.catch) p.catch(() => done());
+            return;
+        }
+    },
+    stop() {
+        this.queue = [];
+        if (this.current) {
+            const audio = this.current;
+            this.current = null;
+            try { audio.pause(); } catch (e) { /* already stopped */ }
+        }
+    },
+};
+
+// One cue per event: the voice line if it plays, else the synth SFX fallback.
+function playCue(voiceKey, sfxType) {
+    const played = voiceKey ? VoiceSystem.play(voiceKey) : false;
+    if (!played && sfxType) playUISound(sfxType);
+    return played;
+}
+
+function sfxMuted() {
+    try { return localStorage.getItem('sb.sfxMuted') === '1'; } catch (e) { return false; }
+}
+function syncSfxToggle() {
+    const btn = document.getElementById('sfx-toggle');
+    if (!btn) return;
+    const on = !sfxMuted();
+    btn.classList.toggle('active', on);
+    btn.classList.toggle('muted', !on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? 'Mute interface sounds' : 'Unmute interface sounds');
+    const cap = document.getElementById('sfx-state');
+    if (cap) cap.textContent = on ? 'ON' : 'OFF';
+}
+function setSfxMuted(muted) {
+    try { localStorage.setItem('sb.sfxMuted', muted ? '1' : '0'); } catch (e) { /* storage may be off */ }
+    syncSfxToggle();
+}
+function toggleSfxMuted() {
+    setSfxMuted(!sfxMuted());
+    if (!sfxMuted()) playUISound('notify'); // audible confirmation when turning it back on
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    VoiceSystem.init();
+    syncSfxToggle();
+});
+
 async function serverBuySoftware(name, version) { const res = await eel.buy_software(name, version)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }
 async function serverBuyGateway(name) { const res = await eel.buy_gateway(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }
 async function serverBuyCooling(name) { const res = await eel.buy_cooling(name)(); showNotification(res.success ? `Purchased ${name}` : (res.error || "Failed"), res.success ? "info" : "critical"); if (res.success) { refreshApp('store'); refreshRemote(); } }
@@ -1569,7 +1698,14 @@ function update_hud(data) {
         gameState.player = { ...data.player }; 
         if (!MusicManager.currentId) MusicManager.play('default');
     }
-    lastTraceState = data.trace || { active: false, progress: 0 };
+    const prevTrace = lastTraceState || { active: false, progress: 0 };
+    const nextTrace = data.trace || { active: false, progress: 0 };
+    if (!nextTrace.active) traceHalfCued = false;
+    else {
+        if (!prevTrace.active) { traceHalfCued = false; playCue('trace', 'trace'); }
+        if (!traceHalfCued && nextTrace.progress >= 0.5) { traceHalfCued = true; playCue('trace_half', 'trace'); }
+    }
+    lastTraceState = nextTrace;
     const traceInd = document.getElementById('trace-indicator'), traceBar = document.getElementById('trace-bar-fill');
     if(traceInd && traceBar && data.trace) {
         if(data.trace.active) { 
@@ -1596,10 +1732,14 @@ function trigger_event(evt) {
         refreshBorders();
     } else if(evt.type==="forensics_update") showNotification(`Investigator reached ${evt.node}`, "warning"); 
     else if(evt.type==="forensics_lost") showNotification("Trail broken", "info");
-    else if(evt.type==="arrest") { showArrestOverlay(evt); MusicManager.play('death'); } 
+    else if(evt.type==="warning" || evt.type==="bank_robbery_warning") { showNotification(evt.message || "Warning issued", "warning"); playCue('warning', null); }
+    else if(evt.type==="fine") { showNotification(`Fine: ${evt.amount}c deducted`, "warning"); playCue('warning', null); }
+    else if(evt.type==="mission_failed") { showNotification(evt.description ? `Contract failed: ${evt.description}` : "Contract failed", "critical"); playCue('failed', 'fail'); }
+    else if(evt.type==="npc_claimed_mission") { showNotification(evt.headline || "A rival claimed a contract", "warning"); playCue('failed', 'fail'); }
+    else if(evt.type==="arrest") { showArrestOverlay(evt); MusicManager.play('death'); playCue('arrest', 'fail'); } 
     else if(evt.type==="disavowed") { showDisavowedOverlay(evt); MusicManager.play('death'); } 
     else if(evt.type==="profile_deleted") { alert("PROFILE DELETED"); location.reload(); }
-    else if(evt.type==="released") { document.getElementById('arrest-overlay')?.remove(); showNotification("Released", "info"); MusicManager.play('default'); } 
+    else if(evt.type==="released") { document.getElementById('arrest-overlay')?.remove(); showNotification("Released", "info"); MusicManager.play('default'); playCue('released', null); } 
     else if(evt.type==="disavow_countdown") showNotification(`DISAVOWED: ${evt.ticks_left} ticks`, "critical"); 
     else if(evt.type==="game_over") { alert("GAME OVER: " + evt.msg); location.reload(); }
 }
@@ -1613,11 +1753,39 @@ function showNotification(msg, type = "info") {
 }
 
 function playUISound(type) {
+    let muted = false;
+    try { muted = localStorage.getItem('sb.sfxMuted') === '1'; } catch (e) { /* storage may be off */ }
+    if (muted) return;
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (!audioCtx) return; const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(), now = audioCtx.currentTime; osc.connect(gain); gain.connect(audioCtx.destination);
-    if (type === 'click') { osc.type = 'sine'; osc.frequency.setValueAtTime(800, now); osc.frequency.exponentialRampToValueAtTime(100, now + 0.1); gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1); osc.start(now); osc.stop(now + 0.1); }
-    else if (type === 'notify') { osc.type = 'triangle'; osc.frequency.setValueAtTime(440, now); osc.frequency.setValueAtTime(880, now + 0.1); gain.gain.setValueAtTime(0.03, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3); osc.start(now); osc.stop(now + 0.3); }
-    else if (type === 'alert') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(300, now + 0.2); gain.gain.setValueAtTime(0.03, now); gain.gain.linearRampToValueAtTime(0, now + 0.2); osc.start(now); osc.stop(now + 0.2); }
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch (e) {} }
+    const now = audioCtx.currentTime;
+    // One synth voice per note; `at` offsets it within the cue.
+    const blip = (opts) => {
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        const t0 = now + (opts.at || 0), dur = opts.dur || 0.1;
+        osc.type = opts.type || 'sine';
+        osc.frequency.setValueAtTime(opts.from, t0);
+        if (opts.to && opts.to !== opts.from) {
+            if (opts.linear) osc.frequency.linearRampToValueAtTime(opts.to, t0 + dur);
+            else osc.frequency.exponentialRampToValueAtTime(opts.to, t0 + dur);
+        }
+        const peak = typeof opts.gain === 'number' ? opts.gain : 0.04;
+        gain.gain.setValueAtTime(peak, t0);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.start(t0); osc.stop(t0 + dur + 0.02);
+    };
+    if (type === 'click') { const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); osc.type = 'sine'; osc.frequency.setValueAtTime(800, now); osc.frequency.exponentialRampToValueAtTime(100, now + 0.1); gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1); osc.start(now); osc.stop(now + 0.1); }
+    else if (type === 'notify') { const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); osc.type = 'triangle'; osc.frequency.setValueAtTime(440, now); osc.frequency.setValueAtTime(880, now + 0.1); gain.gain.setValueAtTime(0.03, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3); osc.start(now); osc.stop(now + 0.3); }
+    else if (type === 'alert') { const osc = audioCtx.createOscillator(), gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(300, now + 0.2); gain.gain.setValueAtTime(0.03, now); gain.gain.linearRampToValueAtTime(0, now + 0.2); osc.start(now); osc.stop(now + 0.2); }
+    else if (type === 'connect') { blip({ type: 'triangle', from: 520, to: 520, at: 0, dur: 0.09, gain: 0.035 }); blip({ type: 'triangle', from: 780, to: 780, at: 0.1, dur: 0.11, gain: 0.035 }); }
+    else if (type === 'disconnect') { blip({ type: 'triangle', from: 660, to: 330, at: 0, dur: 0.15, gain: 0.035 }); }
+    else if (type === 'crack') { blip({ type: 'sine', from: 320, to: 1280, at: 0, dur: 0.2, gain: 0.04 }); }
+    else if (type === 'trace') { blip({ type: 'square', from: 880, to: 880, at: 0, dur: 0.07, gain: 0.03 }); blip({ type: 'square', from: 880, to: 880, at: 0.13, dur: 0.07, gain: 0.03 }); }
+    else if (type === 'mission') { blip({ type: 'triangle', from: 523.25, to: 523.25, at: 0, dur: 0.12, gain: 0.035 }); blip({ type: 'triangle', from: 783.99, to: 783.99, at: 0.13, dur: 0.14, gain: 0.035 }); }
+    else if (type === 'fail') { blip({ type: 'triangle', from: 392, to: 392, at: 0, dur: 0.14, gain: 0.035 }); blip({ type: 'triangle', from: 261.63, to: 261.63, at: 0.15, dur: 0.18, gain: 0.035 }); }
+    else if (type === 'cash') { blip({ type: 'sine', from: 1046.5, to: 1046.5, at: 0, dur: 0.08, gain: 0.03 }); blip({ type: 'sine', from: 1318.5, to: 1318.5, at: 0.08, dur: 0.08, gain: 0.03 }); blip({ type: 'sine', from: 1568, to: 1568, at: 0.16, dur: 0.14, gain: 0.03 }); }
 }
 
 document.addEventListener('mousedown', (e) => { if (e.target.tagName === 'BUTTON' || e.target.classList.contains('start-item') || e.target.classList.contains('menu-btn')) playUISound('click'); });
@@ -1682,7 +1850,7 @@ async function sendConsoleCmd() {
 
 async function serverAcceptMission(id) {
     const res = await eel.accept_mission(id)();
-    if (res.success) { showNotification("Contract Accepted", "info"); refreshApp('missions'); refreshRemote(); }
+    if (res.success) { showNotification("Contract Accepted", "info"); playCue('accepted', 'mission'); refreshApp('missions'); refreshRemote(); }
     else showNotification(res.error || "Failed", "critical");
 }
 

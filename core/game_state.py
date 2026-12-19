@@ -442,6 +442,7 @@ class Mission:
     id: int = 0
     mission_type: int = 0
     description: str = ""
+    brief: str = ""  # multi-line contract brief shown in the Missions window
     employer_name: str = ""
     payment: int = 0
     original_payment: int = 0  # stored to allow reverting
