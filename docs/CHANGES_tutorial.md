@@ -26,18 +26,22 @@ The step copy, audio filename and verification all come from one list,
 | # | Title | Where | Verified by `verify_step` | Audio |
 |---|---|---|---|---|
 | 0 | Boot Sequence | — (welcome; reopen from Tutorial on the rail) | informational → true | `step_00.ogg` (8.0 s) |
-| 1 | The Backbone | World Map → double-click InterNIC | `connection.target_ip == InterNIC and is_active` | `step_01.ogg` (9.6 s) |
+| 1 | The Backbone | World Map → double-click InterNIC (or click it, then SELECTED NODE → CONNECT) | `connection.target_ip == InterNIC and is_active` | `step_01.ogg` (14.4 s) |
 | 2 | The Directory | Remote → InterNIC **LINKS** screen | on InterNIC with `_current_screen == SCREEN_LINKSSCREEN` | `step_02.ogg` (7.4 s) |
-| 3 | Stealth | World Map → click nodes to add bounce hops | `len(bounce.hops) > 1` | `step_03.ogg` (9.6 s) |
-| 4 | Breach | World Map to connect, Remote → RUN PASSWORD BREAKER | active `Password_Breaker` task | `step_04.ogg` (8.5 s) |
-| 5 | Cleanup | Remote → LOGS → DELETE your entries | active `Log_Deleter` task | `step_05.ogg` (9.3 s) |
+| 3 | Stealth | World Map → click nodes to add/remove bounce hops | `len(bounce.hops) > 1` | `step_03.ogg` (9.8 s) |
+| 4 | Breach | World Map to connect, Remote → RUN PASSWORD BREAKER (server opens on its own when cracked) | active `Password_Breaker` task | `step_04.ogg` (11.6 s) |
+| 5 | Cleanup | Remote → LOGS → DELETE entries carrying a bounce-chain address (tagged `[YOURS]`) | active `Log_Deleter` task | `step_05.ogg` (12.4 s) |
 | 6 | The Board | Missions → ACCEPT | any mission with `is_accepted` | `step_06.ogg` (7.6 s) |
-| 7 | Delivery | Missions → COMPLETE | a `"Mission Completed"` receipt in `state.messages` (a `"Mission Failed"` message does not count) | `step_07.ogg` (9.9 s) |
+| 7 | Delivery | Missions → COMPLETE (target pinned on World Map, brief in Missions) | a `"Mission Completed"` receipt in `state.messages` (a `"Mission Failed"` message does not count) | `step_07.ogg` (13.5 s) |
 | 8 | Payday | top bar credits + Messages receipt | informational → true | `step_08.ogg` (8.8 s) |
 | 9 | Upgrades | Upgrades → buy software or hardware | `player.purchases > 0` | `step_09.ogg` (8.6 s) |
 | 10 | Graduation | Tutorial on the rail; Memory Banks to delete `tutorial.exe` | informational → true | `step_10.ogg` (13.0 s) |
 
-Total narration: 100.3 s.
+Total narration: 115.2 s.
+
+> Follow-up: the onboarding polish pass (`feat/tutorial-polish`, P0/P1/P2 fixes) is
+> documented in [`CHANGES_onboarding_polish.md`](CHANGES_onboarding_polish.md); it
+> reworded steps 1, 3, 4, 5 and 7 and regenerated those five OGGs.
 
 ## UX details
 
