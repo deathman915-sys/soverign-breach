@@ -10,6 +10,7 @@ let zIndexCounter = 1000;
 let startMenuOpen = false;
 let mapInstance = null;
 let mapMarkers = {};
+let mapHitMarkers = {};
 let currentRemoteIp = null;
 let currentBounceChain = [];
 let lastMapNodes = [];
@@ -547,6 +548,17 @@ async function openApp(appId) {
             // The map opens filling the work area
             setWindowFill(win);
             win.classList.add('maximized');
+        } else if (appId === 'tutorial') {
+            // Bottom-left by default so Remote's controls (top-left of its window)
+            // and the World Map list panel (right edge) stay usable while Tutorial
+            // is pinned above the other windows.
+            const area = container.getBoundingClientRect();
+            const w = Math.min(appDef.window_size[0], Math.max(300, area.width - 20));
+            const h = Math.min(appDef.window_size[1], Math.max(200, area.height - 20));
+            win.style.width = w + 'px';
+            win.style.height = h + 'px';
+            win.style.left = '16px';
+            win.style.top = Math.max(0, area.height - h - 16) + 'px';
         } else {
             const area = container.getBoundingClientRect();
             const n = Object.keys(openWindows).length % 8;
@@ -696,7 +708,7 @@ function setWindowFill(el) {
 function closeApp(appId) {
     const win = openWindows[appId];
     if (!win) return;
-    if (appId === 'map' && mapInstance) { mapInstance.remove(); mapInstance = null; mapMarkers = {}; }
+    if (appId === 'map' && mapInstance) { mapInstance.remove(); mapInstance = null; mapMarkers = {}; mapHitMarkers = {}; }
     if (appId === 'tutorial') stopTutorialAudio();
     const wasActive = win.el.classList.contains('active');
     win.el.remove();
@@ -709,6 +721,19 @@ function closeApp(appId) {
     refreshWindowStates();
 }
 
+// Tutorial pin: while the Tutorial window is open and not minimised it sits
+// one layer above every app window so the current step stays readable while
+// using the apps it points at. It is placed at zIndexCounter + 1 without
+// consuming the counter, so the focused app still owns zIndexCounter and the
+// ACTIVE/STANDBY badge, taskbar chip and minimise-on-reclick keep working.
+function pinTutorialAbove() {
+    const tw = openWindows['tutorial'];
+    if (!tw || tw.isMinimized) return;
+    const topZ = parseInt(tw.el.style.zIndex, 10) || 0;
+    if (topZ <= zIndexCounter) tw.el.style.zIndex = String(zIndexCounter + 1);
+    tw.el.classList.add('pinned');
+}
+
 function focusWindow(appId) {
     const win = openWindows[appId];
     if (!win) return;
@@ -719,6 +744,8 @@ function focusWindow(appId) {
     win.el.classList.add('active');
     
     win.el.style.zIndex = ++zIndexCounter;
+    if (appId === 'tutorial') win.el.classList.add('pinned');
+    else pinTutorialAbove();
     refreshWindowStates();
     updateTaskbar();
 }
@@ -794,6 +821,7 @@ function startDrag(e, win) {
     dragOffX = e.clientX - win.offsetLeft;
     dragOffY = e.clientY - win.offsetTop;
     win.style.zIndex = ++zIndexCounter;
+    if (win.id !== 'window-tutorial') pinTutorialAbove();
     updateTaskbar();
 }
 
@@ -939,14 +967,24 @@ async function toggleTool(id) { try { const res = await eel.toggle_tool(id)(); i
 async function deleteVFSFile(name) { if (!confirm(`Delete ${name}?`)) return; try { const res = await eel.delete_vfs_file(name)(); if (res.success) { showNotification(`Deleted ${name}`, "info"); refreshApp('memory_banks'); } else showNotification(res.error || "Failed", "critical"); } catch (e) {} }
 
 function renderMap(el, data) {
-    if (mapInstance) { mapInstance.remove(); mapInstance = null; mapMarkers = {}; }
+    if (mapInstance) { mapInstance.remove(); mapInstance = null; mapMarkers = {}; mapHitMarkers = {}; }
     el.innerHTML = `<div style="display:grid; grid-template-columns: 1fr 200px; height:100%;"><div id="map-app-container" style="width:100%;height:100%;"></div><div style="background:rgba(0,10,20,0.9); border-left:1px solid #111; padding:10px; display:flex; flex-direction:column;"><div style="color:var(--cyan); font-weight:bold; font-size:9px; margin-bottom:10px;">NETWORK SEARCH</div><input id="map-search" type="text" placeholder="IP/Name..." style="width:100%; background:#000; border:1px solid #222; color:#fff; padding:4px; font-size:10px; outline:none;" oninput="searchMap(this.value)" /><div id="map-node-list" style="flex:1; overflow-y:auto; font-size:9px; margin-top:10px;"></div><div style="border-top:1px solid #111; padding-top:10px; margin-top:10px;"><div style="color:var(--yellow); font-size:9px; margin-bottom:5px;">SELECTED NODE</div><div id="map-selected-info" style="color:var(--text-dim); font-size:9px; margin-bottom:8px;">None</div><button id="map-connect-btn" class="menu-btn" style="width:100%; margin-bottom:5px; display:none;" onclick="mapConnectSelected()">CONNECT</button><button id="map-clear-chain-btn" class="menu-btn" style="width:100%; background:#300; color:#a55; display:none;" onclick="mapClearChain()">CLEAR CHAIN</button></div></div></div>`;
     setTimeout(() => initMapApp(data || {nodes: []}), 100);
 }
 
 function searchMap(query) { const list = document.getElementById('map-node-list'); if (!list || !lastMapNodes) return; const q = query.toLowerCase(); const filtered = lastMapNodes.filter(n => n.name.toLowerCase().includes(q) || n.ip.includes(q)); list.innerHTML = filtered.map(n => `<div class="user-name" style="padding:4px; border-bottom:1px solid #111; cursor:pointer;" onclick="focusMapNode('${n.ip}')">${n.name}<br><span style="color:var(--text-dim);">${n.ip}</span></div>`).join(''); }
 function focusMapNode(ip) { const m = mapMarkers[ip]; if (m && mapInstance) { mapInstance.setView(m.getLatLng(), 4); m.openTooltip(); } }
-async function mapConnectSelected() { if (!mapSelectedNode) return; currentRemoteIp = mapSelectedNode; const res = await eel.attempt_connect(mapSelectedNode)(); if (res.success) { showNotification("Connected", "info"); openApp('remote'); } else showNotification("Failed", "critical"); }
+async function mapConnectSelected() {
+    if (!mapSelectedNode) return;
+    currentRemoteIp = mapSelectedNode;
+    const res = await eel.attempt_connect(mapSelectedNode)();
+    if (res.success) {
+        showNotification("Connected", "info");
+        await openApp('remote');
+        // openApp only focuses an already-open Remote; re-render it for the new server.
+        refreshRemote();
+    } else showNotification("Failed", "critical");
+}
 async function mapClearChain() { currentBounceChain = []; await eel.toggle_bounce('__clear__')(); updateMapVisuals(); }
 
 function updateMapVisuals() {
@@ -954,7 +992,7 @@ function updateMapVisuals() {
         const m = mapMarkers[n.ip]; if (!m) return;
         const inChain = currentBounceChain.includes(n.ip);
         const isSelected = mapSelectedNode === n.ip;
-        m.setStyle({ color: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#56c8e6' : '#2f7f8f')), fillColor: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#56c8e6' : '#2f7f8f')), radius: n.type===1 ? 6 : (isSelected ? 5 : 3), weight: isSelected ? 2 : 1 });
+        m.setStyle({ color: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#56c8e6' : '#2f7f8f')), fillColor: isSelected ? '#fff' : (inChain ? '#ffaa00' : (n.type===1 ? '#56c8e6' : '#2f7f8f')), radius: n.type===1 ? 7 : (isSelected ? 6 : 5), weight: isSelected ? 2 : 1 });
     });
     drawBounceLines(lastMapNodes);
     const info = document.getElementById('map-selected-info'), connBtn = document.getElementById('map-connect-btn'), clearBtn = document.getElementById('map-clear-chain-btn');
@@ -998,11 +1036,28 @@ async function initMapApp(data) {
         
         lastMapNodes.forEach(n => {
             if (!n.x || !n.y) return;
-            const marker = L.circleMarker([n.y, n.x], { radius:n.type===1?6:3, color:currentBounceChain.includes(n.ip)?'#ffaa00':(n.type===1?'#56c8e6':'#2f7f8f'), fillColor:currentBounceChain.includes(n.ip)?'#ffaa00':(n.type===1?'#56c8e6':'#2f7f8f'), fillOpacity:0.8 }).addTo(mapInstance);
+            const inChain = currentBounceChain.includes(n.ip);
+            const color = inChain ? '#ffaa00' : (n.type===1?'#56c8e6':'#2f7f8f');
+            const marker = L.circleMarker([n.y, n.x], { radius:n.type===1?7:5, color:color, fillColor:color, fillOpacity:0.8 }).addTo(mapInstance);
             marker.bindTooltip(n.name.toUpperCase()+"<br>"+n.ip, { className:'hacker-tooltip', direction:'top' });
-            marker.on('click', async () => { mapSelectedNode = n.ip; currentBounceChain = await eel.toggle_bounce(n.ip)(); updateMapVisuals(); });
-            marker.on('dblclick', async (e) => { L.DomEvent.stopPropagation(e); currentRemoteIp = n.ip; const res = await eel.attempt_connect(n.ip)(); if (res.success) { showNotification("Connected to " + n.ip, "info"); openApp('remote'); } else showNotification("Failed", "critical"); });
+            // Invisible, larger hit target so the small dot is easy to click:
+            // single click toggles a bounce hop, double-click connects.
+            const hit = L.circleMarker([n.y, n.x], { radius: 13, stroke: false, fillColor: '#fff', fillOpacity: 0 }).addTo(mapInstance);
+            const onSingleClick = async () => { mapSelectedNode = n.ip; currentBounceChain = await eel.toggle_bounce(n.ip)(); updateMapVisuals(); };
+            const onDoubleClick = async (e) => {
+                L.DomEvent.stopPropagation(e);
+                currentRemoteIp = n.ip;
+                const res = await eel.attempt_connect(n.ip)();
+                if (res.success) {
+                    showNotification("Connected to " + n.ip, "info");
+                    await openApp('remote');
+                    // openApp only focuses an already-open Remote; re-render it for the new server.
+                    refreshRemote();
+                } else showNotification("Failed", "critical");
+            };
+            [marker, hit].forEach(m => { m.on('click', onSingleClick); m.on('dblclick', onDoubleClick); });
             mapMarkers[n.ip] = marker;
+            mapHitMarkers[n.ip] = hit;
         });
         drawBounceLines(lastMapNodes); updateMapVisuals();
     } catch(e) { console.error("OS: initMapApp failed:", e); }
@@ -1023,6 +1078,7 @@ async function refreshRemote() {
     if (!currentRemoteIp) return;
     try {
         const data = await eel.get_remote_state(currentRemoteIp)(); const content = document.getElementById('remote-content'); if (!content) return;
+        if (data && data.password_unlocked) showNotification("Password cracked — you're in", "info");
         document.getElementById('srv-name').textContent = data.server.name; document.getElementById('srv-ip').textContent = data.server.ip;
         const sec = data.server.security; ['proxy','firewall','monitor','encrypter'].forEach(s => updateSecurityStackBar(s, sec[s]));
         const trace = document.getElementById('trace-indicator-remote'); if (trace) { if (data.trace_active) { trace.classList.remove('hidden'); document.getElementById('trace-fill-remote').style.width = data.trace_progress + '%'; } else trace.classList.add('hidden'); }
@@ -1373,6 +1429,7 @@ function renderTutorial(el, data) {
     let currentStep = Math.max(0, Math.min(Number(data.step) || 0, steps.length - 1));
     let verified = !!steps[currentStep].informational;
     let muted = tutorialVoiceMuted();
+    const replaying = !!(data && data.done);
 
     el.innerHTML = `<div style="padding:20px; display:flex; flex-direction:column; height:100%;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
@@ -1445,7 +1502,10 @@ function renderTutorial(el, data) {
         if (!body) return;
         const done = verified && !s.informational;
         const last = currentStep === steps.length - 1;
-        body.innerHTML = `<div style="color:var(--cyan); font-weight:bold; font-size:16px; margin-bottom:10px;">${s.title}</div>
+        const replayNote = (replaying && currentStep === 0)
+            ? '<div id="tutorial-replay-note" style="color:var(--orange); font-size:10px; font-family:monospace; margin-bottom:10px;">Tutorial complete — replaying from the top.</div>'
+            : '';
+        body.innerHTML = `${replayNote}<div style="color:var(--cyan); font-weight:bold; font-size:16px; margin-bottom:10px;">${s.title}</div>
             <div style="color:#ccc; font-size:12px; line-height:1.5; flex:1;">${s.text}</div>
             <div style="border-top:1px solid #222; padding-top:15px; margin-top:15px;">
                 <div id="tutorial-action" style="color:${done ? 'var(--green)' : 'var(--yellow)'}; font-size:10px; margin-bottom:10px; font-family:monospace;">${done ? 'STEP COMPLETED. PRESS NEXT.' : s.action}</div>

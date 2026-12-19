@@ -23,6 +23,25 @@ class ScreenHTMLBuilder:
     """Generates HTML for server screens. Keeps UI logic in Python."""
 
     @staticmethod
+    def build_back_html(show_back: bool) -> str:
+        """Shared BACK control for server sub-screens.
+
+        Returns to the server menu (``remoteNavigate(SCREEN_MENUSCREEN)``).
+        Only rendered when the computer actually has a menu screen to go back
+        to; the password screen, menu screen and servers without a menu never
+        show it.
+        """
+        if not show_back:
+            return ""
+        return (
+            '<div style="padding:12px 20px 0; display:flex; justify-content:center;">'
+            '<div style="width:100%; max-width:800px; display:flex;">'
+            f'<button class="menu-btn" style="font-size:9px; padding:4px 12px; letter-spacing:1px;" '
+            f'onclick="remoteNavigate({C.SCREEN_MENUSCREEN})">BACK</button>'
+            '</div></div>'
+        )
+
+    @staticmethod
     def build_menu_html(title: str, options: list[dict]) -> str:
         items = "".join(
             f'<button class="menu-btn" style="text-align:left; padding:10px 15px; font-size:11px; letter-spacing:1px;" '
@@ -68,10 +87,11 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_file_server_html(files: list[dict]) -> str:
+    def build_file_server_html(files: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not files:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'No files available</div></div>'
             )
@@ -89,41 +109,46 @@ class ScreenHTMLBuilder:
             for f in files
         )
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">FILE SERVER</div>'
             f'{items}</div></div>'
         )
 
     @staticmethod
-    def build_logs_html(logs: list[dict]) -> str:
+    def build_logs_html(logs: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not logs:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'Log buffer empty</div></div>'
             )
-        items = "".join(
-            f'<div style="display:flex; justify-content:space-between; align-items:center; '
-            f'font-family:monospace; font-size:9px; border-bottom:1px solid #111; padding:6px 0;">'
-            f'<span style="color:var(--red);">{escape(log_entry["subject"])}'
-            f'{"" if not log_entry.get("modified") else " <span style=\\\"color:var(--orange); font-size:8px;\\\">[MODIFIED]</span>"}'
-            f'</span>'
-            f'<span style="color:var(--cyan); cursor:pointer;" '
-            f'onclick="interactWithIP(\'{escape(log_entry["from"])}\')">{escape(log_entry["from"])}</span>'
-            f'<span style="color:var(--text-dim);">{escape(log_entry["time"])}</span>'
-            f'<span style="display:flex; gap:4px;">'
-            f'<button class="menu-btn" style="font-size:7px; padding:2px 6px;" '
-            f'onclick="modifyLogPrompt({log_entry["index"]})">MODIFY</button>'
-            f'<button class="menu-btn" style="font-size:7px; padding:2px 6px; background:#300; color:#a55;" '
-            f'onclick="deleteRemoteLog({log_entry["index"]})">DELETE</button>'
-            f'</span>'
-            f'</div>'
-            for log_entry in logs
-        )
+        rows = []
+        for log_entry in logs:
+            yours = bool(log_entry.get("yours"))
+            row_style = "background:rgba(255,170,0,0.10);" if yours else ""
+            yours_tag = ' <span style="color:var(--orange); font-size:8px; font-weight:bold;">[YOURS]</span>' if yours else ''
+            mod_tag = '' if not log_entry.get("modified") else ' <span style="color:var(--orange); font-size:8px;">[MODIFIED]</span>'
+            rows.append(
+                f'<div style="display:flex; justify-content:space-between; align-items:center; {row_style}'
+                f'font-family:monospace; font-size:9px; border-bottom:1px solid #111; padding:6px 0;">'
+                f'<span style="color:var(--red);">{escape(log_entry["subject"])}{mod_tag}{yours_tag}</span>'
+                f'<span style="color:var(--cyan); cursor:pointer;" '
+                f'onclick="interactWithIP(\'{escape(log_entry["from"])}\')">{escape(log_entry["from"])}</span>'
+                f'<span style="color:var(--text-dim);">{escape(log_entry["time"])}</span>'
+                f'<span style="display:flex; gap:4px;">'
+                f'<button class="menu-btn" style="font-size:7px; padding:2px 6px;" '
+                f'onclick="modifyLogPrompt({log_entry["index"]})">MODIFY</button>'
+                f'<button class="menu-btn" style="font-size:7px; padding:2px 6px; background:#300; color:#a55;" '
+                f'onclick="deleteRemoteLog({log_entry["index"]})">DELETE</button>'
+                f'</span>'
+                f'</div>'
+            )
+        items = "".join(rows)
         logs_json = json.dumps(logs)
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--yellow); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">ACCESS LOGS</div>'
             f'{items}</div>'
@@ -131,10 +156,11 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_bbs_html(missions: list[dict]) -> str:
+    def build_bbs_html(missions: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not missions:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'No public contracts available</div></div>'
             )
@@ -153,17 +179,18 @@ class ScreenHTMLBuilder:
             for m in missions
         )
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">PUBLIC MISSION BBS</div>'
             f'{items}</div></div>'
         )
 
     @staticmethod
-    def build_links_html(links: list[str | dict]) -> str:
+    def build_links_html(links: list[str | dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not links:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'No outbound links identified</div></div>'
             )
@@ -174,16 +201,17 @@ class ScreenHTMLBuilder:
             for link in links
         )
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:600px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">NETWORK LINKS</div>'
             f'{items}</div></div>'
         )
 
     @staticmethod
-    def build_console_html(cwd: str) -> str:
+    def build_console_html(cwd: str, show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         return (
-            f'<div style="padding:15px; background:#000; height:100%; box-sizing:border-box; display:flex; flex-direction:column; font-family:monospace; color:var(--green);">'
+            f'{back}<div style="padding:15px; background:#000; height:100%; box-sizing:border-box; display:flex; flex-direction:column; font-family:monospace; color:var(--green);">'
             f'<div id="console-output" style="flex:1; overflow-y:auto; font-size:10px; color:#aaa;">'
             f'<div>Remote console. Type <span style="color:var(--green);">help</span> for commands.</div></div>'
             f'<div style="display:flex; gap:6px; margin-top:6px;">'
@@ -194,10 +222,11 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_software_sales_html(items: list[dict]) -> str:
+    def build_software_sales_html(items: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not items:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'No software available</div></div>'
             )
@@ -214,14 +243,15 @@ class ScreenHTMLBuilder:
             for item in items
         )
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">SOFTWARE UPGRADES</div>'
             f'{cards}</div></div>'
         )
 
     @staticmethod
-    def build_hardware_sales_html(gateways: list[dict], cooling: list[dict], psu: list[dict], addons: list[dict]) -> str:
+    def build_hardware_sales_html(gateways: list[dict], cooling: list[dict], psu: list[dict], addons: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         sections = []
 
         if gateways:
@@ -282,24 +312,25 @@ class ScreenHTMLBuilder:
 
         if not sections:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'No hardware available</div></div>'
             )
 
         content = "".join(sections)
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">HARDWARE UPGRADES</div>'
             f'{content}</div></div>'
         )
 
     @staticmethod
-    def build_news_html(articles: list[dict]) -> str:
+    def build_news_html(articles: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not articles:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'No news articles archived</div></div>'
             )
@@ -314,17 +345,18 @@ class ScreenHTMLBuilder:
             for a in articles
         )
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">GLOBAL NEWS ARCHIVE</div>'
             f'{items}</div></div>'
         )
 
     @staticmethod
-    def build_rankings_html(rankings: list[dict]) -> str:
+    def build_rankings_html(rankings: list[dict], show_back: bool = False) -> str:
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not rankings:
             return (
-                '<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+                f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
                 '<div style="width:100%; max-width:800px; color:var(--text-dim); text-align:center;">'
                 'Ranking database unavailable</div></div>'
             )
@@ -340,7 +372,7 @@ class ScreenHTMLBuilder:
             for i, r in enumerate(rankings)
         )
         return (
-            f'<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:800px;">'
             f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:15px; font-size:10px; letter-spacing:1px; border-bottom:1px solid #222; padding-bottom:5px;">AGENT RANKINGS</div>'
             f'<div style="display:flex; flex-direction:column; gap:4px;">{items}</div></div></div>'
@@ -382,10 +414,11 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_company_info_html(data: dict) -> str:
+    def build_company_info_html(data: dict, show_back: bool = False) -> str:
         vehicles = data.get("vehicles", [])
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         return (
-            f'<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
+            f'{back}<div style="padding:40px 20px; display:flex; flex-direction:column; align-items:center;">'
             f'<div style="width:100%; max-width:600px; border:1px solid #222; background:rgba(0,10,20,0.4); padding:25px;">'
             f'<div style="color:var(--cyan); font-weight:bold; font-size:16px; margin-bottom:5px; letter-spacing:1px;">'
             f'{escape(data.get("title", data.get("name", "COMPANY INFO")).upper())}</div>'
@@ -399,11 +432,12 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_record_screen_html(title: str, records: list[dict], theme: str) -> str:
+    def build_record_screen_html(title: str, records: list[dict], theme: str, show_back: bool = False) -> str:
         """Builds a two-panel record viewing screen (list + detail)."""
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not records:
             return (
-                f'<div style="padding:15px;">'
+                f'{back}<div style="padding:15px;">'
                 f'<div style="color:var(--cyan); font-weight:bold; margin-bottom:10px;">'
                 f'{escape(title)}</div>'
                 f'<div style="color:#444; text-align:center;">No records found</div></div>'
@@ -425,7 +459,7 @@ class ScreenHTMLBuilder:
         records_json = json.dumps(records)
 
         return (
-            f'<div style="padding:15px; height:100%; display:flex; flex-direction:column;">'
+            f'{back}<div style="padding:15px; height:100%; display:flex; flex-direction:column;">'
             f'<div style="color:var(--cyan); font-weight:bold; font-size:14px; margin-bottom:15px;">'
             f'{escape(title)}</div>'
             f'<div style="flex:1; display:grid; grid-template-columns: 200px 1fr; gap:15px; min-height:0;">'
@@ -437,13 +471,14 @@ class ScreenHTMLBuilder:
         )
 
     @staticmethod
-    def build_logistics_control_html(data: dict) -> str:
+    def build_logistics_control_html(data: dict, show_back: bool = False) -> str:
         manifest = data.get("manifest")
+        back = ScreenHTMLBuilder.build_back_html(show_back)
         if not manifest:
-            return '<div style="padding:15px; color:#444;">No manifest data found.</div>'
+            return f'{back}<div style="padding:15px; color:#444;">No manifest data found.</div>'
 
         return (
-            f'<div style="padding:20px; height:100%; display:flex; flex-direction:column;">'
+            f'{back}<div style="padding:20px; height:100%; display:flex; flex-direction:column;">'
             f'<div style="color:var(--yellow); font-weight:bold; font-size:14px; margin-bottom:10px;">LOGISTICS CONTROL SYSTEM</div>'
             f'<div style="border:1px solid #222; padding:15px; background:rgba(0,0,0,0.4); flex:1;">'
             f'<div style="color:#fff; margin-bottom:10px;">Shipment ID: <span style="color:var(--cyan);">{escape(manifest.id)}</span></div>'
@@ -564,13 +599,13 @@ class RemoteController:
         elif screen_type == C.SCREEN_CONSOLESCREEN:
             return self._render_console_screen(comp)
         elif screen_type == C.SCREEN_SWSALESSCREEN:
-            return self._render_sw_sales_screen()
+            return self._render_sw_sales_screen(comp)
         elif screen_type == C.SCREEN_HWSALESSCREEN:
-            return self._render_hw_sales_screen()
+            return self._render_hw_sales_screen(comp)
         elif screen_type == C.SCREEN_NEWSSCREEN:
-            return self._render_news_screen()
+            return self._render_news_screen(comp)
         elif screen_type == C.SCREEN_RANKINGSCREEN:
-            return self._render_ranking_screen()
+            return self._render_ranking_screen(comp)
         elif screen_type == C.SCREEN_ACADEMICSCREEN:
             return self._render_academic_screen(comp)
         elif screen_type == C.SCREEN_CRIMINALSCREEN:
@@ -583,6 +618,29 @@ class RemoteController:
             return self._render_logistics_control(comp)
         else:
             return self._render_company_info(comp)
+
+    def _has_menu_screen(self, comp) -> bool:
+        """True when the computer has a menu screen that BACK can return to."""
+        return any(s.screen_type == C.SCREEN_MENUSCREEN for s in comp.screens)
+
+    def _bounce_chain_ips(self) -> set[str]:
+        """Every address that counts as the player's route.
+
+        Includes the configured bounce hops, the player's own gateway and the
+        hops of the active connection (the first/last hop is what servers log).
+        """
+        bounce = getattr(self.state, "bounce", None)
+        ips = {ip for ip in (getattr(bounce, "hops", []) or []) if ip}
+        local = getattr(self.state.player, "localhost_ip", None)
+        if local:
+            ips.add(local)
+        conn = getattr(self.state, "connection", None)
+        target = getattr(conn, "target_ip", None)
+        for node in getattr(conn, "nodes", []) or []:
+            ip = getattr(node, "ip", None)
+            if ip and ip != target:
+                ips.add(ip)
+        return ips
 
     def _render_record_bank(self, comp, bank_type: str) -> dict:
         return {
@@ -599,7 +657,8 @@ class RemoteController:
             {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
             for r in comp.recordbank
         ]
-        html = ScreenHTMLBuilder.build_record_screen_html("Academic Records", records, "cyan")
+        html = ScreenHTMLBuilder.build_record_screen_html(
+            "Academic Records", records, "cyan", show_back=self._has_menu_screen(comp))
         return {"type": "academic", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_criminal_screen(self, comp) -> dict:
@@ -607,7 +666,8 @@ class RemoteController:
             {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
             for r in comp.recordbank
         ]
-        html = ScreenHTMLBuilder.build_record_screen_html("Criminal Records", records, "red")
+        html = ScreenHTMLBuilder.build_record_screen_html(
+            "Criminal Records", records, "red", show_back=self._has_menu_screen(comp))
         return {"type": "criminal", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_social_security_screen(self, comp) -> dict:
@@ -615,7 +675,8 @@ class RemoteController:
             {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
             for r in comp.recordbank
         ]
-        html = ScreenHTMLBuilder.build_record_screen_html("Social Security Records", records, "green")
+        html = ScreenHTMLBuilder.build_record_screen_html(
+            "Social Security Records", records, "green", show_back=self._has_menu_screen(comp))
         return {"type": "social_security", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_medical_screen(self, comp) -> dict:
@@ -623,7 +684,8 @@ class RemoteController:
             {"name": r.name, "fields": r.fields, "photo_index": r.photo_index}
             for r in comp.recordbank
         ]
-        html = ScreenHTMLBuilder.build_record_screen_html("Medical Records", records, "orange")
+        html = ScreenHTMLBuilder.build_record_screen_html(
+            "Medical Records", records, "orange", show_back=self._has_menu_screen(comp))
         return {"type": "medical", "title": comp.name, "recordbank": records, "html": html}
 
     def _render_logistics_control(self, comp) -> dict:
@@ -632,7 +694,8 @@ class RemoteController:
         if not manifest:
             return {"error": "Manifest not found for this vehicle"}
 
-        html = ScreenHTMLBuilder.build_logistics_control_html({"manifest": manifest})
+        html = ScreenHTMLBuilder.build_logistics_control_html(
+            {"manifest": manifest}, show_back=self._has_menu_screen(comp))
         return {
             "type": "logistics_control",
             "title": f"Logistics Control - {manifest.id}",
@@ -763,7 +826,7 @@ class RemoteController:
 
     def _render_file_server(self, comp) -> dict:
         files = [{"name": f.filename, "size": f.size, "type": f.file_type} for f in comp.files]
-        html = ScreenHTMLBuilder.build_file_server_html(files)
+        html = ScreenHTMLBuilder.build_file_server_html(files, show_back=self._has_menu_screen(comp))
         return {
             "type": "file_server",
             "title": f"{comp.name} - File Server",
@@ -772,6 +835,7 @@ class RemoteController:
         }
 
     def _render_log_screen(self, comp) -> dict:
+        chain_ips = self._bounce_chain_ips()
         logs = []
         for i, log_entry in enumerate(comp.logs):
             if log_entry.is_deleted:
@@ -783,8 +847,9 @@ class RemoteController:
                 "from": log_entry.from_ip,
                 "time": log_entry.log_time,
                 "modified": is_mod,
+                "yours": log_entry.from_ip in chain_ips,
             })
-        html = ScreenHTMLBuilder.build_logs_html(logs)
+        html = ScreenHTMLBuilder.build_logs_html(logs, show_back=self._has_menu_screen(comp))
         return {
             "type": "logs",
             "title": f"{comp.name} - Logs",
@@ -794,8 +859,10 @@ class RemoteController:
 
     def _render_bbs_screen(self, ip: str) -> dict:
         from core.mission_engine import get_available_missions
+        comp = self.state.computers.get(ip)
         missions = get_available_missions(self.state)
-        html = ScreenHTMLBuilder.build_bbs_html(missions)
+        html = ScreenHTMLBuilder.build_bbs_html(
+            missions, show_back=bool(comp and self._has_menu_screen(comp)))
         return {"type": "bbs", "title": "Mission BBS", "missions": missions, "html": html}
 
     def _listed_links(self, comp) -> list:
@@ -810,26 +877,28 @@ class RemoteController:
 
     def _render_links_screen(self, comp) -> dict:
         links = self._listed_links(comp)
-        html = ScreenHTMLBuilder.build_links_html(links)
+        html = ScreenHTMLBuilder.build_links_html(links, show_back=self._has_menu_screen(comp))
         return {"type": "links", "title": f"{comp.name} - Links", "links": links, "html": html}
 
     def _render_console_screen(self, comp) -> dict:
-        html = ScreenHTMLBuilder.build_console_html(comp.console_cwd)
+        html = ScreenHTMLBuilder.build_console_html(comp.console_cwd, show_back=self._has_menu_screen(comp))
         return {"type": "console", "title": f"{comp.name} - Console", "cwd": comp.console_cwd, "html": html}
 
-    def _render_sw_sales_screen(self) -> dict:
+    def _render_sw_sales_screen(self, comp=None) -> dict:
         from core.store_engine import get_software_catalog
         items = get_software_catalog()
-        html = ScreenHTMLBuilder.build_software_sales_html(items)
+        html = ScreenHTMLBuilder.build_software_sales_html(
+            items, show_back=bool(comp and self._has_menu_screen(comp)))
         return {"type": "sw_sales", "title": "Software Upgrades", "items": items, "html": html}
 
-    def _render_hw_sales_screen(self) -> dict:
+    def _render_hw_sales_screen(self, comp=None) -> dict:
         from core.store_engine import get_addon_catalog, get_cooling_catalog, get_hardware_catalog, get_psu_catalog
         gateways = get_hardware_catalog()
         cooling = get_cooling_catalog()
         psu = get_psu_catalog()
         addons = get_addon_catalog()
-        html = ScreenHTMLBuilder.build_hardware_sales_html(gateways, cooling, psu, addons)
+        html = ScreenHTMLBuilder.build_hardware_sales_html(
+            gateways, cooling, psu, addons, show_back=bool(comp and self._has_menu_screen(comp)))
         return {
             "type": "hw_sales",
             "title": "Hardware Upgrades",
@@ -840,16 +909,18 @@ class RemoteController:
             "html": html,
         }
 
-    def _render_news_screen(self) -> dict:
+    def _render_news_screen(self, comp=None) -> dict:
         from core.news_engine import get_recent_news
         articles = get_recent_news(self.state)
-        html = ScreenHTMLBuilder.build_news_html(articles)
+        html = ScreenHTMLBuilder.build_news_html(
+            articles, show_back=bool(comp and self._has_menu_screen(comp)))
         return {"type": "news", "title": "News", "articles": articles, "html": html}
 
-    def _render_ranking_screen(self) -> dict:
+    def _render_ranking_screen(self, comp=None) -> dict:
         from core.npc_engine import get_rankings
         rankings = get_rankings(self.state)
-        html = ScreenHTMLBuilder.build_rankings_html(rankings)
+        html = ScreenHTMLBuilder.build_rankings_html(
+            rankings, show_back=bool(comp and self._has_menu_screen(comp)))
         return {"type": "rankings", "title": "Agent Rankings", "rankings": rankings, "html": html}
 
     def _render_company_info(self, comp) -> dict:
@@ -867,7 +938,7 @@ class RemoteController:
             "stock_price": company.stock_price if company else 0.0,
             "owner": "Player" if (company and company.owner_id == "PLAYER") else "NPC",
         }
-        html = ScreenHTMLBuilder.build_company_info_html(data)
+        html = ScreenHTMLBuilder.build_company_info_html(data, show_back=self._has_menu_screen(comp))
         return {**data, "html": html}
 
     def get_remote_state(self, ip: str) -> dict:
@@ -952,7 +1023,17 @@ class RemoteController:
         show_trace = any(
             t["name"].lower().replace("_", " ").startswith("trace tracker") for t in local_ram
         )
+        prior_screen = getattr(conn, "_current_screen", None)
         screen_data = self.get_screen_data(ip)
+        # get_screen_data auto-advances away from the password screen once the
+        # password is known (e.g. a Password Breaker task just finished). Flag
+        # that transition once so the UI can say so.
+        password_unlocked = (
+            prior_screen == C.SCREEN_PASSWORDSCREEN
+            and isinstance(screen_data, dict)
+            and screen_data.get("type") not in (None, "password")
+            and comp.ip in self.state.player.known_passwords
+        )
         current_screen = (
             screen_data
             if isinstance(screen_data, dict) and "type" in screen_data
@@ -972,6 +1053,7 @@ class RemoteController:
             "companies": {},
             "current_screen": current_screen,
             "screen_data": current_screen,
+            "password_unlocked": password_unlocked,
             "screen_options": (
                 current_screen.get("options", [])
                 if current_screen and current_screen.get("type") == "menu"

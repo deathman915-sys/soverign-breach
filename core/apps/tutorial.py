@@ -36,14 +36,17 @@ STEPS: list[dict] = [
         "title": "The Backbone",
         "text": (
             "Every route starts at <b>InterNIC</b>, the network's public directory. "
-            "Open <b>World Map</b> on the rail, find InterNIC ({internic_ip}) and "
-            "double-click its node to connect."
+            "Open <b>World Map</b> on the rail and find InterNIC ({internic_ip}). "
+            "<b>Click a node to add or remove a bounce hop; double-click it to connect.</b> "
+            "Or click the node once, then press <b>CONNECT</b> under <b>SELECTED NODE</b>."
         ),
         "action": "Connect to InterNIC.",
         "audio": "step_01.ogg",
         "narration": (
             "Every route starts at InterNIC, the network's public directory. "
-            "Open World Map on the rail, find InterNIC, and double-click its node to connect."
+            "Open World Map on the rail and find InterNIC. Click a node to add or remove a "
+            "bounce hop; double click it to connect. Or click the node once and press connect "
+            "under selected node."
         ),
     },
     {
@@ -63,14 +66,14 @@ STEPS: list[dict] = [
         "title": "Stealth",
         "text": (
             "Never knock twice from the same address. Back in <b>World Map</b>, click "
-            "nodes to add <b>bounce hops</b>; a dotted chain should trail your route. "
+            "nodes to add or remove <b>bounce hops</b>; a dotted chain should trail your route. "
             "Keep InterNIC at the front."
         ),
         "action": "Add a hop to your bounce chain.",
         "audio": "step_03.ogg",
         "narration": (
             "Never knock twice from the same address. Back in World Map, click nodes to "
-            "add bounce hops. A dotted chain should trail your route. Keep InterNIC at the front."
+            "add or remove bounce hops. A dotted chain should trail your route. Keep InterNIC at the front."
         ),
     },
     {
@@ -78,26 +81,30 @@ STEPS: list[dict] = [
         "text": (
             "Password-protected servers refuse you at the door. Connect from <b>World Map</b>, "
             "then in <b>Remote</b> press <b>RUN PASSWORD BREAKER</b> on the login screen. "
-            "Wait for the crack to finish, then log in."
+            "The cracked characters appear as it works; when it finishes, the server opens on its own."
         ),
         "action": "Start a Password Breaker task.",
         "audio": "step_04.ogg",
         "narration": (
-            "Password servers refuse you at the door. Connect, then in Remote press run "
-            "password breaker. Wait for the crack to finish, then log in."
+            "Password protected servers refuse you at the door. Connect, then in Remote press run "
+            "password breaker. The cracked characters appear as it works; when it finishes, the "
+            "server opens on its own."
         ),
     },
     {
         "title": "Cleanup",
         "text": (
             "Every action leaves a trace, and traces have lawyers. In <b>Remote</b>, open the "
-            "server's <b>LOGS</b> screen and press <b>DELETE</b> on every entry bearing your IP."
+            "server's <b>LOGS</b> screen and press <b>DELETE</b> on every entry that carries an "
+            "address from your bounce chain — the first hop is what they record. Matching rows "
+            "are tagged <b>[YOURS]</b>."
         ),
         "action": "Start a Log Deleter task.",
         "audio": "step_05.ogg",
         "narration": (
             "Every action leaves a trace, and traces have lawyers. In Remote, open the "
-            "server's logs screen, and delete the entries that carry your address."
+            "server's logs screen, and delete every entry that carries an address from your "
+            "bounce chain. The first hop is what they record."
         ),
     },
     {
@@ -116,15 +123,17 @@ STEPS: list[dict] = [
     {
         "title": "Delivery",
         "text": (
-            "Contracts pay on proof. Reach the target, get inside, and do exactly what "
-            "the brief says: steal the file, wipe the data, alter the record. Then return "
-            "to <b>Missions</b> and press <b>COMPLETE</b>."
+            "Contracts pay on proof. The target is pinned on your <b>World Map</b> and the brief "
+            "is in <b>Missions</b>. Reach the target, get inside, and do exactly what the brief "
+            "says: steal the file, wipe the data, alter the record. Then return to "
+            "<b>Missions</b> and press <b>COMPLETE</b>."
         ),
         "action": "Complete an accepted contract.",
         "audio": "step_07.ogg",
         "narration": (
-            "Contracts pay on proof. Reach the target, get inside, and do exactly what the "
-            "brief says. Then return to Missions, and press complete."
+            "Contracts pay on proof. The target is pinned on your World Map, and the brief is "
+            "in Missions. Reach the target, get inside, and do exactly what the brief says. "
+            "Then return to Missions, and press complete."
         ),
     },
     {
