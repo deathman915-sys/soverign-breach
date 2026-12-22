@@ -327,11 +327,12 @@ def test_lan_gate_rejects_missing_cookie_and_accepts_pair_cookie(tmp_path):
         status, headers, _ = http_get(srv.port, "/?pair=123456")
         assert status == 200
         set_cookie = headers.get("Set-Cookie", "")
-        assert "sb_pair=123456" in set_cookie
+        assert "sb_pair=" in set_cookie and "sb_pair=123456" not in set_cookie  # cookie is a random token, not the code
         assert "HttpOnly" in set_cookie
 
         # Cookie-authenticated client: hello yields role=client.
-        client = WsClient(srv.port, cookie="sb_pair=123456")
+        issued = set_cookie.split(";")[0]
+        client = WsClient(srv.port, cookie=issued)
         try:
             client.send_op("__hello__", None)
             hello = client.next_message()
@@ -341,7 +342,7 @@ def test_lan_gate_rejects_missing_cookie_and_accepts_pair_cookie(tmp_path):
             client.close()
 
         # Wrong token in __hello__ closes with 4401.
-        bad = WsClient(srv.port, cookie="sb_pair=123456")
+        bad = WsClient(srv.port, cookie=issued)
         try:
             bad.send_op("__hello__", "000000")
             opcode, payload = bad.recv_frame(timeout=2.0)
@@ -360,6 +361,16 @@ def test_lan_gate_rejects_missing_cookie_and_accepts_pair_cookie(tmp_path):
             assert struct.unpack(">H", payload[:2])[0] == CLOSE_UNAUTHORIZED
         finally:
             wrong.close()
+
+
+def test_pairing_lockout_after_repeated_failures(tmp_path):
+    (tmp_path / "index.html").write_text("<html>shell</html>", encoding="utf-8")
+    with running_server({}, static_dir=str(tmp_path), pairing_code="123456", trust_loopback=False) as srv:
+        for _ in range(5):
+            http_get(srv.port, "/?pair=000000")
+        # Locked out: even the correct code gets no cookie now.
+        _status, headers, _body = http_get(srv.port, "/?pair=123456")
+        assert "sb_pair=" not in headers.get("Set-Cookie", "")
 
 
 def test_pairing_helpers_and_static_config():
@@ -428,16 +439,20 @@ def test_host_reconnect_within_grace_cancels_shutdown():
         assert fired.wait(2.0), "closing the last host starts the grace timer again"
 
 
-def test_client_disconnect_never_triggers_shutdown():
+def test_client_disconnect_never_triggers_shutdown(tmp_path):
+    (tmp_path / "index.html").write_text("<html>shell</html>", encoding="utf-8")
     fired = threading.Event()
     with running_server(
         {},
+        static_dir=str(tmp_path),
         pairing_code="123456",
         trust_loopback=False,
         host_grace=0.1,
         on_last_host_disconnect=fired.set,
     ) as srv:
-        client = WsClient(srv.port, cookie="sb_pair=123456")
+        _status, headers, _body = http_get(srv.port, "/?pair=123456")
+        issued = headers.get("Set-Cookie", "").split(";")[0]
+        client = WsClient(srv.port, cookie=issued)
         client.send_op("__hello__", None)
         assert client.next_message()["data"]["role"] == "client"
         client.close()

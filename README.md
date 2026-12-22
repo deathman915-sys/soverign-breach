@@ -34,10 +34,10 @@ Built on a resilient **Eel/JavaScript** core with a multi-threaded **Python 3.12
 ## 🛠 Tech Stack
 
 - **Backend:** Python 3.12 (Multi-threaded Tick Engine, Custom EventEmitter)
-- **Frontend:** Eel (Chrome/Edge backend), JavaScript, Leaflet.js (Map), Chiptune2.js (Tracker Music)
+- **Frontend:** JSON WebSocket transport (`net/`, LAN pairing for tablet play), JavaScript, Leaflet.js (Map), Chiptune2.js (Tracker Music)
 - **Database:** Stateless JSON Profile persistence with AST-based integrity validation.
 - **Linter:** Ruff (100% compliance achieved).
-- **Test Suite:** 530+ Automated Pytest cases (100% Core Logic Pass Rate).
+- **Test Suite:** 660+ Automated Pytest cases (100% Core Logic Pass Rate).
 
 ---
 

@@ -151,6 +151,14 @@ class LocalServer:
         self.on_last_host_disconnect = on_last_host_disconnect
 
         self.host_token = secrets.token_urlsafe(16)
+        # Cookie carries a random token, never the pairing code itself, so
+        # a leaked cookie does not reveal the code and rotating the code
+        # does not require re-pairing every device.
+        self.pair_token = secrets.token_urlsafe(24)
+        # Brute-force guard: failed pairing attempts per peer IP.
+        self._pair_failures: dict[str, list[float]] = {}
+        self._pair_locked_until: dict[str, float] = {}
+        self._pair_lock = threading.Lock()
         self.sessions: dict[str, Session] = {}
         self._states: dict[str, _ConnState] = {}
         self._sessions_lock = threading.Lock()
@@ -210,12 +218,44 @@ class LocalServer:
 
         return app
 
+    # Pairing brute-force guard: 5 failures in 5 minutes locks the peer
+    # out of pairing attempts for 60 s. Already-paired cookies are
+    # unaffected; this only throttles guessing the 6-digit code.
+    _PAIR_MAX_FAILURES = 5
+    _PAIR_WINDOW = 300.0
+    _PAIR_LOCKOUT = 60.0
+
+    def _pair_attempt_allowed(self, peer: str) -> bool:
+        with self._pair_lock:
+            return time.monotonic() >= self._pair_locked_until.get(peer, 0.0)
+
+    def _record_pair_failure(self, peer: str) -> None:
+        now = time.monotonic()
+        with self._pair_lock:
+            fails = [t for t in self._pair_failures.get(peer, []) if now - t < self._PAIR_WINDOW]
+            fails.append(now)
+            self._pair_failures[peer] = fails
+            if len(fails) >= self._PAIR_MAX_FAILURES:
+                self._pair_locked_until[peer] = now + self._PAIR_LOCKOUT
+                log.warning("pairing lockout for %s after %d failures", peer, len(fails))
+
+    def _record_pair_success(self, peer: str) -> None:
+        with self._pair_lock:
+            self._pair_failures.pop(peer, None)
+            self._pair_locked_until.pop(peer, None)
+
     def _maybe_set_pair_cookie(self, target: Any) -> None:
         pair = request.query.get("pair")
         if pair is None or self.pairing_code is None:
             return
+        peer = request.environ.get("REMOTE_ADDR", "")
+        if not self._pair_attempt_allowed(peer):
+            return
         if secrets.compare_digest(str(pair), str(self.pairing_code)):
-            target.set_cookie(PAIR_COOKIE, str(self.pairing_code), path="/", httponly=True, samesite="Lax")
+            self._record_pair_success(peer)
+            target.set_cookie(PAIR_COOKIE, self.pair_token, path="/", httponly=True, samesite="Lax")
+        else:
+            self._record_pair_failure(peer)
 
     def _cookie_ok(self, environ: Mapping[str, Any]) -> bool:
         raw = environ.get("HTTP_COOKIE", "")
@@ -229,7 +269,7 @@ class LocalServer:
         morsel = jar.get(PAIR_COOKIE)
         if morsel is None or self.pairing_code is None:
             return False
-        return secrets.compare_digest(str(morsel.value), str(self.pairing_code))
+        return secrets.compare_digest(str(morsel.value), self.pair_token)
 
     # ------------------------------------------------------------------
     # WebSocket lifecycle
@@ -477,7 +517,9 @@ class LocalServer:
     def _handle_hello(self, state: _ConnState, args: list[Any]) -> bool:
         token = args[0] if args else None
         if not state.trusted and self.pairing_code is not None and token is not None:
-            if not secrets.compare_digest(str(token), str(self.pairing_code)):
+            peer = state.session.peer or ""
+            if not self._pair_attempt_allowed(peer) or not secrets.compare_digest(str(token), str(self.pairing_code)):
+                self._record_pair_failure(peer)
                 state.closing = True
                 self._reject_ws(state.ws, CLOSE_UNAUTHORIZED)
                 return False
