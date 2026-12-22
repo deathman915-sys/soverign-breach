@@ -567,6 +567,12 @@ class LocalServer:
         state.closing = True
         self._reject_ws(state.ws, code)
 
+    def wait(self, timeout: float | None = None) -> None:
+        """Block until a background server thread exits (no-op for serve_forever)."""
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout)
+
     def stop(self) -> None:
         """Stop listening, close every socket and wait for the thread."""
         already = self._stopping.is_set()

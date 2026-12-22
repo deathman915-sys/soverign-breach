@@ -655,6 +655,26 @@ body.rail-collapsed .rail-toggle { font-size: 11px; letter-spacing: 0; }
 .login-mini-btn:hover { color: var(--sb-accent); border-color: var(--sb-accent); }
 .login-hint { color: var(--sb-text-dim); font-size: 9px; line-height: 1.5; }
 
+/* LAN pairing code (shown on the login gate only in LAN mode) */
+#pairing-code {
+    padding: 8px 10px; border: 1px solid var(--sb-accent); background: var(--sb-accent-soft);
+    color: var(--sb-accent); font-size: 12px; font-weight: 700; letter-spacing: 2px;
+    text-align: center; user-select: text;
+}
+
+/* Link-lost / pairing veil (js/netclient.js) */
+#net-veil {
+    position: fixed; inset: 0; z-index: 60000;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 7, 8, 0.82); pointer-events: none;
+}
+.net-veil-box {
+    border: 1px solid var(--sb-amber); background: rgba(8, 14, 17, 0.97);
+    padding: 18px 26px; text-align: center; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+.net-veil-title { color: var(--sb-amber); letter-spacing: 3px; font-size: 11px; margin-bottom: 8px; }
+.net-veil-text { color: var(--sb-text); letter-spacing: 1.5px; font-size: 13px; }
+
 @media (prefers-reduced-motion: reduce) {
     .boot-cursor { animation: none; }
     .notif-item { transition: none; }

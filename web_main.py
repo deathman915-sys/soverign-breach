@@ -7,9 +7,19 @@ Restored missing bridges for Neuromancer, Suspicion, Robbery, LAN, and Logistics
 
 import logging
 import os
+import shutil
+import subprocess
 import sys
+import webbrowser
 
 import eel
+
+from net.server import (
+    LocalServer,
+    generate_pairing_code,
+    resolve_host,
+    write_pairing_code,
+)
 
 from core import connection_manager, persistence
 from core import constants as C
@@ -760,33 +770,109 @@ def on_tasks_changed(data):
 engine.events.connect("task_progress", on_tasks_changed)
 engine.events.connect("task_completed", on_tasks_changed)
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def lan_requested(argv=None, env=None):
+    """LAN mode is opt-in: SB_LAN=1 or --lan; the default bind stays loopback."""
+    argv = sys.argv if argv is None else argv
+    env = os.environ if env is None else env
+    return str(env.get("SB_LAN", "")) == "1" or "--lan" in list(argv)
+
+
+def build_window_url(port, token=None):
+    """Desktop window URL (loopback app window; host token makes it trusted)."""
+    url = f"http://127.0.0.1:{int(port)}/index.html"
+    if token:
+        url += f"?token={token}"
+    return url
+
+
+def _launch_app_window(url, size=(1300, 850)):
+    """Open the shell in a plain Edge/Chrome app window (no eel.start).
+
+    eel.start's own launcher does the same thing: ``msedge --app=<url>``. Falls
+    back to the default browser only when no Chromium binary is found.
+    """
+    width, height = size
+    candidates = []
+    if sys.platform == "win32":
+        for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+            base = os.environ.get(env_name)
+            if base:
+                candidates.append(os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"))
+                candidates.append(os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"))
+        for name in ("msedge", "chrome"):
+            found = shutil.which(name)
+            if found:
+                candidates.append(found)
+    else:
+        for name in ("microsoft-edge", "chromium", "chromium-browser", "google-chrome"):
+            found = shutil.which(name)
+            if found:
+                candidates.append(found)
+    for exe in candidates:
+        if exe and os.path.exists(exe):
+            try:
+                return subprocess.Popen(
+                    [exe, f"--app={url}", f"--window-size={width},{height}"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                continue
+    webbrowser.open(url)
+    return None
+
+
 def start_game():
+    global net_server
     engine.start()
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    os.chdir(base_dir)
-    eel.init("web")
+    os.chdir(BASE_DIR)
+    lan = lan_requested()
+    host = resolve_host(lan)
     # SB_HEADLESS=1 serves the game without opening a window, for tools/probe_ui.py
     # (or any browser pointed at http://localhost:SB_PORT/index.html).
-    if os.environ.get("SB_HEADLESS") == "1":
-        port = int(os.environ.get("SB_PORT", "8765"))
-        try:
-            eel.start("index.html", mode=None, port=port, block=True)
-        except (SystemExit, KeyboardInterrupt):
-            pass
+    headless = os.environ.get("SB_HEADLESS") == "1"
+    port = int(os.environ.get("SB_PORT", "8765"))
+
+    pairing_code = None
+    if lan:
+        pairing_code = generate_pairing_code()
+        code_path = write_pairing_code(pairing_code, os.path.join(BASE_DIR, "pairing_code.txt"))
+        log.info("LAN mode: listening on http://%s:%s/ (pairing code %s)", host, port, pairing_code)
+        print(
+            f"[SovereignBreach] LAN mode on {host}:{port} - pairing code: {pairing_code}"
+            + (f" (written to {code_path})" if code_path else ""),
+            flush=True,
+        )
+
+    srv = LocalServer(
+        ops=HANDLERS,
+        static_dir=os.path.join(BASE_DIR, "web"),
+        host=host,
+        port=port,
+        lock=engine.lock,
+        lan_mode=lan,
+        pairing_code=pairing_code,
+    )
+    # Server lives until the last host (desktop window) disconnects + grace.
+    srv.on_last_host_disconnect = srv.stop
+    net_server = srv
+    try:
+        if headless:
+            srv.serve_forever()
+        else:
+            srv.start_background()
+            window_url = build_window_url(srv.port, srv.host_token)
+            _launch_app_window(window_url)
+            srv.wait()
+    except (SystemExit, KeyboardInterrupt):
+        pass
+    finally:
+        srv.stop()
+        net_server = None
         engine.stop()
-        return
-    # Edge app mode only works on Windows; elsewhere try Chrome/Chromium, and if
-    # no supported browser is found fall back to the system's default browser.
-    modes = ("edge", "chrome", "default") if sys.platform == "win32" else ("chrome", "default")
-    for mode in modes:
-        try:
-            eel.start("index.html", size=(1300, 850), mode=mode, port=0)
-            break
-        except (SystemExit, KeyboardInterrupt):
-            break
-        except OSError as e:
-            log.warning(f"Could not open the game window in {mode} mode: {e}")
-    engine.stop()
 
 if __name__ == "__main__":
     start_game()
