@@ -4,6 +4,30 @@
  * bar, the launcher rail, the dock, the windows and each app's screen.
  */
 
+// Transport shim: the shell still calls exposed Python ops through the curried
+// Eel call shape everywhere. LocalNet (js/netclient.js) speaks the JSON
+// WebSocket protocol to the Python server; this Proxy reproduces that call
+// shape on top of it, and maps the three server->client pushes exposed below
+// onto LocalNet events.
+const eel = new Proxy({}, {
+    get(_target, name) {
+        if (typeof name === 'symbol') return undefined;
+        const key = String(name);
+        if (key === 'expose') {
+            const eventFor = { update_hud: 'hud', trigger_event: 'game_event', update_tasks: 'tasks' };
+            return (fn) => {
+                if (typeof fn === 'function' && eventFor[fn.name] && window.LocalNet) {
+                    window.LocalNet.on(eventFor[fn.name], fn);
+                }
+                return fn;
+            };
+        }
+        if (key === 'then' || typeof key === 'symbol') return undefined;
+        return (...args) => () => window.LocalNet.call(key, ...args);
+    },
+});
+window.eel = eel;
+
 let gameState = null;
 let openWindows = {};
 let zIndexCounter = 1000;
