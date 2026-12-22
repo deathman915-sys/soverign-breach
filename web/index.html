@@ -4,9 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sovereign Breach</title>
+    <meta name="theme-color" content="#081010">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+    <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script type="text/javascript" src="/eel.js"></script>
+    <script type="text/javascript" src="js/netclient.js"></script>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -91,13 +95,22 @@
 
     <div class="crt-overlay"></div>
 
+    <!-- Portrait rotate prompt (tablet): the shell is landscape-only -->
+    <div id="rotate-overlay" aria-hidden="true">
+        <div class="rotate-box">
+            <div class="rotate-glyph">&#8635;</div>
+            <div class="rotate-title">ROTATE YOUR TABLET</div>
+            <div class="rotate-sub">SOVEREIGN SHELL IS LANDSCAPE ONLY</div>
+        </div>
+    </div>
+
     <!-- Notification Stack -->
     <div id="notif-stack" role="status" aria-live="polite"></div>
 
     <!-- Launcher menu -->
     <div id="start-menu" role="dialog" aria-label="Programs">
         <div class="start-header">SOVEREIGN SHELL<span class="start-sub">installed programs</span></div>
-        <input id="start-filter" type="text" placeholder="type to filter..." autocomplete="off" spellcheck="false">
+        <input id="start-filter" type="text" placeholder="type to filter..." autocomplete="off" autocapitalize="off" spellcheck="false">
         <div id="start-apps"></div>
     </div>
 
@@ -139,13 +152,14 @@
                 <div><span class="boot-cursor"></span></div>
             </div>
             <div class="login-auth">
+                <div id="pairing-code" class="hidden" role="status" aria-live="polite"></div>
                 <div class="login-intro">Operator credentials required. Pick a stored identity, or type a new handle and passphrase to create one.</div>
                 <div>
                     <div class="login-section-label"><span>STORED IDENTITIES</span><button class="login-mini-btn" onclick="globalRefreshUserList()">REFRESH</button></div>
                     <div id="user-list"></div>
                 </div>
-                <div class="login-field"><label for="login-name">handle&gt;</label><input type="text" id="login-name" autocomplete="off" spellcheck="false"></div>
-                <div class="login-field"><label for="login-code">passphrase&gt;</label><input type="password" id="login-code"></div>
+                <div class="login-field"><label for="login-name">handle&gt;</label><input type="text" id="login-name" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+                <div class="login-field"><label for="login-code">passphrase&gt;</label><input type="password" id="login-code" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
                 <div class="login-actions">
                     <button id="login-proceed" class="login-btn primary">Connect</button>
                     <button id="login-new-user" class="login-btn" title="Clear the form to create a new identity">New</button>

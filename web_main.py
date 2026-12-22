@@ -7,9 +7,19 @@ Restored missing bridges for Neuromancer, Suspicion, Robbery, LAN, and Logistics
 
 import logging
 import os
+import shutil
+import subprocess
 import sys
+import webbrowser
 
 import eel
+
+from net.server import (
+    LocalServer,
+    generate_pairing_code,
+    resolve_host,
+    write_pairing_code,
+)
 
 from core import connection_manager, persistence
 from core import constants as C
@@ -24,6 +34,9 @@ log = logging.getLogger(__name__)
 
 # Initialize the backend engine ONCE
 engine = GameEngine()
+
+# Active LocalServer once start_game() runs (None in unit tests / legacy Eel mode).
+net_server = None
 
 # =========================================================================
 # Internal Helpers
@@ -616,12 +629,61 @@ def delete_transaction_log(tx_hash: str):
     return {"success": False, "error": "Transaction logs cannot be deleted"}
 
 # =========================================================================
+# Op registry & dispatcher (JSON WebSocket transport, see net/server.py)
+# =========================================================================
+
+# Every @eel.expose function, keyed by its exposed name. Built from the module
+# namespace so the 78 signatures stay the source of truth.
+OPS = {
+    name: fn
+    for name, fn in list(globals().items())
+    if callable(fn) and getattr(eel, "_exposed_functions", {}).get(name) is fn
+}
+
+# load_player_profile stops/restarts the tick thread; holding engine.lock
+# across that join would stall the tick thread, so it manages its own timing.
+UNLOCKED_OPS = frozenset({"load_player_profile"})
+
+
+def _make_handler(name, fn, lock=None):
+    """Wrap an exposed function as ``handler(session, *args)``.
+
+    The Session is passed in for the multiplayer phase; phase 1 ignores it.
+    Every other op runs with engine.lock held (the tick thread takes the same
+    lock), using the reentrant lock so ops that call engine helpers (new_game,
+    set_speed, event handlers) do not self-deadlock.
+    """
+    guard = engine.lock if lock is None else lock
+
+    def handler(session, *args):
+        if name in UNLOCKED_OPS:
+            return fn(*args)
+        with guard:
+            return fn(*args)
+
+    handler.__name__ = f"op_{name}"
+    return handler
+
+
+HANDLERS = {name: _make_handler(name, fn) for name, fn in OPS.items()}
+
+
+def dispatch(session, name, args):
+    """Run one op for a session (used by net.server.LocalServer)."""
+    return HANDLERS[name](session, *args)
+
+
+def _push(event, data):
+    """Broadcast a server->client event over the WebSocket transport."""
+    srv = net_server
+    if srv is not None:
+        srv.broadcast(event, data)
+
+# =========================================================================
 # Event Callbacks
 # =========================================================================
 
 def on_tick(tick_count):
-    if not hasattr(eel, "update_hud"):
-        return
     state = engine.state
 
     # High-Fidelity Sync: Push HUD every tick for smooth clock and trace progress
@@ -650,7 +712,9 @@ def on_tick(tick_count):
             },
             "_hot_ratio": state._hot_ratio # Sync global suspect funds
         }
-        eel.update_hud(data)()
+        _push("hud", data)
+        if hasattr(eel, "update_hud"):
+            eel.update_hud(data)()
     except Exception:
         pass
 
@@ -658,17 +722,14 @@ engine.events.connect("tick_completed", on_tick)
 
 def on_game_over(reason):
     """Handle game over events and push to frontend."""
-    if not hasattr(eel, "update_hud"):
-        return
+    # reason can be a string or a dict with type/reason fields
+    evt = reason if isinstance(reason, dict) else {"type": "game_over", "msg": str(reason)}
+    _push("game_event", evt)
     try:
-        if not hasattr(eel, "trigger_event"):
-            log.warning("Eel trigger_event not exposed, skipping game_over event")
-            return
-        # reason can be a string or a dict with type/reason fields
-        if isinstance(reason, dict):
-            eel.trigger_event(reason)()
+        if hasattr(eel, "trigger_event"):
+            eel.trigger_event(evt)()
         else:
-            eel.trigger_event({"type": "game_over", "msg": str(reason)})()
+            log.debug("Eel trigger_event not exposed, skipping legacy push")
     except Exception as e:
         log.error(f"on_game_over failed: {e}", exc_info=True)
 
@@ -688,10 +749,10 @@ def on_world_event(evt):
     """Forward shell-relevant world events to trigger_event() in the browser."""
     if not isinstance(evt, dict) or evt.get("type") not in FORWARDED_WORLD_EVENTS:
         return
-    if not hasattr(eel, "trigger_event"):
-        return
+    _push("game_event", evt)
     try:
-        eel.trigger_event(evt)()
+        if hasattr(eel, "trigger_event"):
+            eel.trigger_event(evt)()
     except Exception as e:
         log.error(f"on_world_event failed: {e}", exc_info=True)
 
@@ -699,6 +760,7 @@ engine.events.connect("world_event", on_world_event)
 
 def on_tasks_changed(data):
     """Pushes task progress/completion updates to the UI."""
+    _push("tasks", data)
     if hasattr(eel, "update_tasks"):
         try:
             eel.update_tasks(data)()
@@ -708,33 +770,109 @@ def on_tasks_changed(data):
 engine.events.connect("task_progress", on_tasks_changed)
 engine.events.connect("task_completed", on_tasks_changed)
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def lan_requested(argv=None, env=None):
+    """LAN mode is opt-in: SB_LAN=1 or --lan; the default bind stays loopback."""
+    argv = sys.argv if argv is None else argv
+    env = os.environ if env is None else env
+    return str(env.get("SB_LAN", "")) == "1" or "--lan" in list(argv)
+
+
+def build_window_url(port, token=None):
+    """Desktop window URL (loopback app window; host token makes it trusted)."""
+    url = f"http://127.0.0.1:{int(port)}/index.html"
+    if token:
+        url += f"?token={token}"
+    return url
+
+
+def _launch_app_window(url, size=(1300, 850)):
+    """Open the shell in a plain Edge/Chrome app window (no eel.start).
+
+    eel.start's own launcher does the same thing: ``msedge --app=<url>``. Falls
+    back to the default browser only when no Chromium binary is found.
+    """
+    width, height = size
+    candidates = []
+    if sys.platform == "win32":
+        for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+            base = os.environ.get(env_name)
+            if base:
+                candidates.append(os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"))
+                candidates.append(os.path.join(base, "Google", "Chrome", "Application", "chrome.exe"))
+        for name in ("msedge", "chrome"):
+            found = shutil.which(name)
+            if found:
+                candidates.append(found)
+    else:
+        for name in ("microsoft-edge", "chromium", "chromium-browser", "google-chrome"):
+            found = shutil.which(name)
+            if found:
+                candidates.append(found)
+    for exe in candidates:
+        if exe and os.path.exists(exe):
+            try:
+                return subprocess.Popen(
+                    [exe, f"--app={url}", f"--window-size={width},{height}"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                continue
+    webbrowser.open(url)
+    return None
+
+
 def start_game():
+    global net_server
     engine.start()
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    os.chdir(base_dir)
-    eel.init("web")
+    os.chdir(BASE_DIR)
+    lan = lan_requested()
+    host = resolve_host(lan)
     # SB_HEADLESS=1 serves the game without opening a window, for tools/probe_ui.py
     # (or any browser pointed at http://localhost:SB_PORT/index.html).
-    if os.environ.get("SB_HEADLESS") == "1":
-        port = int(os.environ.get("SB_PORT", "8765"))
-        try:
-            eel.start("index.html", mode=None, port=port, block=True)
-        except (SystemExit, KeyboardInterrupt):
-            pass
+    headless = os.environ.get("SB_HEADLESS") == "1"
+    port = int(os.environ.get("SB_PORT", "8765"))
+
+    pairing_code = None
+    if lan:
+        pairing_code = generate_pairing_code()
+        code_path = write_pairing_code(pairing_code, os.path.join(BASE_DIR, "pairing_code.txt"))
+        log.info("LAN mode: listening on http://%s:%s/ (pairing code %s)", host, port, pairing_code)
+        print(
+            f"[SovereignBreach] LAN mode on {host}:{port} - pairing code: {pairing_code}"
+            + (f" (written to {code_path})" if code_path else ""),
+            flush=True,
+        )
+
+    srv = LocalServer(
+        ops=HANDLERS,
+        static_dir=os.path.join(BASE_DIR, "web"),
+        host=host,
+        port=port,
+        lock=engine.lock,
+        lan_mode=lan,
+        pairing_code=pairing_code,
+    )
+    # Server lives until the last host (desktop window) disconnects + grace.
+    srv.on_last_host_disconnect = srv.stop
+    net_server = srv
+    try:
+        if headless:
+            srv.serve_forever()
+        else:
+            srv.start_background()
+            window_url = build_window_url(srv.port, srv.host_token)
+            _launch_app_window(window_url)
+            srv.wait()
+    except (SystemExit, KeyboardInterrupt):
+        pass
+    finally:
+        srv.stop()
+        net_server = None
         engine.stop()
-        return
-    # Edge app mode only works on Windows; elsewhere try Chrome/Chromium, and if
-    # no supported browser is found fall back to the system's default browser.
-    modes = ("edge", "chrome", "default") if sys.platform == "win32" else ("chrome", "default")
-    for mode in modes:
-        try:
-            eel.start("index.html", size=(1300, 850), mode=mode, port=0)
-            break
-        except (SystemExit, KeyboardInterrupt):
-            break
-        except OSError as e:
-            log.warning(f"Could not open the game window in {mode} mode: {e}")
-    engine.stop()
 
 if __name__ == "__main__":
     start_game()

@@ -4,6 +4,30 @@
  * bar, the launcher rail, the dock, the windows and each app's screen.
  */
 
+// Transport shim: the shell still calls exposed Python ops through the curried
+// Eel call shape everywhere. LocalNet (js/netclient.js) speaks the JSON
+// WebSocket protocol to the Python server; this Proxy reproduces that call
+// shape on top of it, and maps the three server->client pushes exposed below
+// onto LocalNet events.
+const eel = new Proxy({}, {
+    get(_target, name) {
+        if (typeof name === 'symbol') return undefined;
+        const key = String(name);
+        if (key === 'expose') {
+            const eventFor = { update_hud: 'hud', trigger_event: 'game_event', update_tasks: 'tasks' };
+            return (fn) => {
+                if (typeof fn === 'function' && eventFor[fn.name] && window.LocalNet) {
+                    window.LocalNet.on(eventFor[fn.name], fn);
+                }
+                return fn;
+            };
+        }
+        if (key === 'then' || typeof key === 'symbol') return undefined;
+        return (...args) => () => window.LocalNet.call(key, ...args);
+    },
+});
+window.eel = eel;
+
 let gameState = null;
 let openWindows = {};
 let zIndexCounter = 1000;
@@ -386,8 +410,17 @@ function syncRailToggle(btn) {
 }
 
 function restoreRailState() {
-    let collapsed = false;
-    try { collapsed = localStorage.getItem('sb.railCollapsed') === '1'; } catch (e) { /* storage may be off */ }
+    let saved = null;
+    try { saved = localStorage.getItem('sb.railCollapsed'); } catch (e) { /* storage may be off */ }
+    let collapsed;
+    if (saved === '1' || saved === '0') {
+        collapsed = saved === '1';
+    } else {
+        // Tablets / narrow screens start folded to the 56 px glyph column.
+        const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        const narrow = window.matchMedia && window.matchMedia('(max-width: 1100px)').matches;
+        collapsed = !!(coarse || narrow);
+    }
     document.body.classList.toggle('rail-collapsed', collapsed);
     syncRailToggle(document.getElementById('rail-toggle'));
 }
@@ -577,7 +610,7 @@ async function openApp(appId) {
         win.style.zIndex = ++zIndexCounter;
 
         win.innerHTML = `
-            <div class="title-bar" onmousedown="startDrag(event, document.getElementById('window-${appId}'))" ondblclick="toggleMaximize('${appId}')">
+            <div class="title-bar" onpointerdown="startDrag(event, document.getElementById('window-${appId}'))" ondblclick="toggleMaximize('${appId}')">
                 <div class="title-text">
                     <span class="win-state standby">STANDBY</span>
                     <h2 class="title-name">${appDef.name}</h2>
@@ -589,12 +622,12 @@ async function openApp(appId) {
                 </div>
             </div>
             <div class="window-content" id="content-${appId}"></div>
-            <div class="resize-handle" onmousedown="startResize(event, '${appId}')"></div>
+            <div class="resize-handle" onpointerdown="startResize(event, '${appId}')"></div>
         `;
 
         container.appendChild(win);
         openWindows[appId] = { el: win, appData, appDef, isMinimized: false };
-        win.onmousedown = () => focusWindow(appId);
+        win.onpointerdown = () => focusWindow(appId);
         
         // Ensure new window is focused
         focusWindow(appId);
@@ -755,34 +788,25 @@ function focusWindow(appId) {
     updateTaskbar();
 }
 
+let resizeState = null;
+
+// Pointer Events so dragging/resizing works with mouse, pen and touch alike.
 function startResize(e, appId) {
+    if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     const win = openWindows[appId].el;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startWidth = parseInt(win.style.width);
-    const startHeight = parseInt(win.style.height);
-
-    const onMouseMove = (moveEvt) => {
-        const newWidth = Math.max(300, startWidth + (moveEvt.clientX - startX));
-        const newHeight = Math.max(200, startHeight + (moveEvt.clientY - startY));
-        win.style.width = newWidth + 'px';
-        win.style.height = newHeight + 'px';
-        
-        // Special case for map
-        if (appId === 'map' && mapInstance) {
-            mapInstance.invalidateSize();
-        }
+    resizeState = {
+        appId,
+        win,
+        startX: e.clientX,
+        startY: e.clientY,
+        startWidth: parseInt(win.style.width, 10) || win.offsetWidth,
+        startHeight: parseInt(win.style.height, 10) || win.offsetHeight,
     };
-
-    const onMouseUp = () => {
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
+    try {
+        if (e.currentTarget && e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) { /* capture is best-effort */ }
 }
 
 // Phase 24: Global Logic Export
@@ -821,23 +845,35 @@ function winAction(appId) {
 
 function startDrag(e, win) {
     if (e.target.closest('.win-btn') || win.classList.contains('maximized')) return;
+    if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
     dragTarget = win;
     dragOffX = e.clientX - win.offsetLeft;
     dragOffY = e.clientY - win.offsetTop;
+    try {
+        if (e.currentTarget && e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) { /* capture is best-effort */ }
     win.style.zIndex = ++zIndexCounter;
     if (win.id !== 'window-tutorial') pinTutorialAbove();
     updateTaskbar();
 }
 
-document.addEventListener('mousemove', e => {
+document.addEventListener('pointermove', e => {
     if (dragTarget) {
         dragTarget.style.left = (e.clientX - dragOffX) + 'px';
         dragTarget.style.top = (e.clientY - dragOffY) + 'px';
+    } else if (resizeState) {
+        const s = resizeState;
+        s.win.style.width = Math.max(300, s.startWidth + (e.clientX - s.startX)) + 'px';
+        s.win.style.height = Math.max(200, s.startHeight + (e.clientY - s.startY)) + 'px';
+        // Special case for map
+        if (s.appId === 'map' && mapInstance) {
+            mapInstance.invalidateSize();
+        }
     }
 });
 
-document.addEventListener('mouseup', () => {
+function endPointerInteraction() {
     if (dragTarget) {
         // Snap to the edges of the work area and keep the title bar reachable
         const el = dragTarget, snapDist = 24;
@@ -853,7 +889,11 @@ document.addEventListener('mouseup', () => {
         el.style.top = top + 'px';
         dragTarget = null;
     }
-});
+    resizeState = null;
+}
+
+document.addEventListener('pointerup', endPointerInteraction);
+document.addEventListener('pointercancel', endPointerInteraction);
 
 function showDesktopMenu(e) {
     if (e.target.id !== 'desktop' && e.target.id !== 'windows-container') return;

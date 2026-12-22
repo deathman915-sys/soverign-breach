@@ -655,6 +655,106 @@ body.rail-collapsed .rail-toggle { font-size: 11px; letter-spacing: 0; }
 .login-mini-btn:hover { color: var(--sb-accent); border-color: var(--sb-accent); }
 .login-hint { color: var(--sb-text-dim); font-size: 9px; line-height: 1.5; }
 
+/* LAN pairing code (shown on the login gate only in LAN mode) */
+#pairing-code {
+    padding: 8px 10px; border: 1px solid var(--sb-accent); background: var(--sb-accent-soft);
+    color: var(--sb-accent); font-size: 12px; font-weight: 700; letter-spacing: 2px;
+    text-align: center; user-select: text;
+}
+
+/* Link-lost / pairing veil (js/netclient.js) */
+#net-veil {
+    position: fixed; inset: 0; z-index: 60000;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(3, 7, 8, 0.82); pointer-events: none;
+}
+.net-veil-box {
+    border: 1px solid var(--sb-amber); background: rgba(8, 14, 17, 0.97);
+    padding: 18px 26px; text-align: center; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+.net-veil-title { color: var(--sb-amber); letter-spacing: 3px; font-size: 11px; margin-bottom: 8px; }
+.net-veil-text { color: var(--sb-text); letter-spacing: 1.5px; font-size: 13px; }
+
+/* ------------------------------------------------------------------ */
+/* Tablet / touch UI (Galaxy Tab S6 landscape = 1280x800 CSS px)        */
+/* ------------------------------------------------------------------ */
+
+/* Portrait rotate prompt: the shell is landscape-only. */
+#rotate-overlay {
+    display: none; position: fixed; inset: 0; z-index: 70000;
+    align-items: center; justify-content: center; text-align: center;
+    background: var(--sb-bg); color: var(--sb-text);
+}
+.rotate-box { border: 1px solid var(--sb-line-2); padding: 26px 34px; background: var(--sb-panel); }
+.rotate-glyph { font-size: 46px; color: var(--sb-accent); line-height: 1; margin-bottom: 14px; }
+.rotate-title { font-size: 14px; font-weight: 700; letter-spacing: 3px; color: var(--sb-accent); }
+.rotate-sub { font-size: 10px; letter-spacing: 2px; color: var(--sb-text-dim); margin-top: 8px; }
+@media (orientation: portrait) {
+    #rotate-overlay { display: flex; }
+}
+
+@media (max-width: 1100px), (pointer: coarse) {
+    /* Touch chrome: fast taps, no text selection, no long-press callouts. */
+    body { -webkit-tap-highlight-color: transparent; }
+    button, .rail-btn, .taskbar-btn, .speed-btn, .win-btn, .start-item,
+    .hud-clickable, .menu-btn, .login-btn, .login-mini-btn, .user-name, .record-item {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+    }
+    #hud-top, #launcher-rail, #taskbar, .title-bar, .win-controls,
+    .start-header, #start-menu, #desktop-menu {
+        user-select: none; -webkit-user-select: none;
+    }
+
+    /* HUD: keep values and the clock, drop the tiny captions, tighten padding. */
+    .hud-caption { display: none; }
+    .hud-cell { padding: 0 10px; }
+    .hud-value { font-size: 12px; }
+
+    /* >= 44 px hit targets for dock, rail, window chrome and menus. */
+    .speed-btn { min-width: 44px; min-height: 44px; font-size: 13px; }
+    .rail-btn { height: 44px; min-height: 44px; }
+    .rail-toggle { height: 44px; min-height: 44px; font-size: 12px; letter-spacing: 0.6px; }
+    #start-btn { height: 44px; min-height: 44px; min-width: 64px; padding: 0 12px; }
+    .taskbar-btn { height: 44px; min-height: 44px; padding: 0 10px; }
+    .win-btn { width: 44px; height: 44px; font-size: 15px; }
+    .app-window .title-bar { height: 44px; touch-action: none; }
+    .resize-handle { width: 24px; height: 24px; touch-action: none; }
+    .start-item { min-height: 44px; padding: 10px 12px; }
+    .menu-btn { min-height: 44px; padding: 8px 12px; }
+    .login-btn { min-height: 44px; padding: 10px 12px; }
+    .login-mini-btn { padding: 8px 12px; min-height: 32px; }
+
+    /* Inputs at >= 16px so the tablet does not zoom on focus. */
+    .login-field input { font-size: 16px; padding: 10px 8px 10px 0; }
+    #start-filter { font-size: 16px; padding: 10px; }
+
+    /* :active twins for the :hover-only affordances (no hover on touch). */
+    .hud-clickable:active { background: var(--sb-accent-soft); }
+    .hud-audio:active { background: var(--sb-accent-soft); }
+    .speed-btn:active { color: var(--sb-text); border-color: var(--sb-accent); }
+    .rail-btn:active { border-color: var(--sb-accent); color: var(--sb-accent); background: var(--sb-panel-3); }
+    .rail-btn:active .rail-glyph { color: var(--sb-accent); }
+    .rail-toggle:active { border-color: var(--sb-accent); color: var(--sb-accent); }
+    .rail-toggle:active .rail-key { color: var(--sb-accent); }
+    .win-btn:active { border-color: var(--sb-accent); color: var(--sb-accent); }
+    .win-close:active { border-color: var(--sb-danger); color: #1a0006; background: var(--sb-danger); }
+    .menu-btn:active { background: var(--sb-accent-soft); border-color: var(--sb-accent); color: var(--sb-accent); }
+    .user-name:active, .record-item:active {
+        color: var(--sb-accent); background: var(--sb-accent-soft); border-left-color: var(--sb-accent);
+    }
+    .start-item:active { background: var(--sb-accent-soft); color: #fff; border-left-color: var(--sb-accent); }
+    .start-item:active .start-icon { border-color: var(--sb-accent); }
+    #start-btn:active { background: var(--sb-accent); }
+    .taskbar-btn:active { border-color: var(--sb-accent); color: var(--sb-text); }
+    .taskbar-btn.danger:active { background: #b02243; color: #fff; border-color: var(--sb-danger); }
+    .login-btn:active { border-color: var(--sb-accent); color: var(--sb-accent); }
+    .login-btn.primary:active { background: #7cf5c7; color: #000; }
+    .login-btn.danger:active { border-color: var(--sb-danger); color: var(--sb-danger); }
+    .login-mini-btn:active { color: var(--sb-accent); border-color: var(--sb-accent); }
+    ::-webkit-scrollbar-thumb:hover { background: var(--sb-line-2); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .boot-cursor { animation: none; }
     .notif-item { transition: none; }

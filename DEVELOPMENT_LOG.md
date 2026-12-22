@@ -481,6 +481,15 @@ To ensure maximum fidelity and logic stability, we successfully built and perfec
         ---
 
         ## 5. Technical Stack- **Language**: Python 3.12+ (Backend), JavaScript (Frontend)
-- **Communication**: Eel (Python <-> JS Bridge)
+- **Communication**: JSON-over-WebSocket (`net/`, bottle + gevent-websocket) with a `LocalNet` client and an `eel` Proxy shim; Eel's `@eel.expose` decorators are kept on `web_main.py` as the op registry
 - **UI Framework**: HTML5 / CSS3 / Vanilla JS
 - **Visuals**: CSS Gradients, Box-Shadow Glows, HTML5 Canvas (Vector Map)
+
+        ### Phase 28: Client–Server Core + Tablet UI (December 23, 2026)
+        - **Transport (`net/`)**: App-agnostic JSON WebSocket protocol on bottle + gevent-websocket (no new pip deps): `protocol.py` frames/errors/close codes, `Session` identity, `LocalServer` with static serving, `__hello__`, op dispatch under a caller lock, thread-safe `broadcast`/`push`, 15 s ping + 60 s idle close.
+        - **Ops registry**: `web_main.py` keeps all 78 `@eel.expose` functions and builds `OPS` / `HANDLERS` (`handler(session, *args)`); `engine.lock` is now an RLock (op handlers re-enter it via engine helpers) and `load_player_profile` is exempt from the dispatcher lock while it restarts the tick thread. HUD / game_event / tasks pushes go over `net_server.broadcast`.
+        - **Frontend transport**: `web/js/netclient.js` (`LocalNet.connect/call/on`, 3-try 1 s/2 s reconnect, link-lost veil, 4401 pairing veil) + an `eel` Proxy shim in `web/js/os.js` so existing `eel.foo(a)().then()` calls keep working; `index.html` loads netclient instead of `/eel.js`.
+        - **LAN mode**: default bind stays `127.0.0.1`; `SB_LAN=1` or `--lan` binds `0.0.0.0`, prints/writes a 6-digit pairing code to `pairing_code.txt`, sets the HttpOnly `sb_pair` cookie via `GET /?pair=<code>`, closes unauthenticated non-loopback WebSockets with 4401 and shows `#pairing-code` on the login gate.
+        - **Shutdown & window**: server exits after the last host disconnects plus a 15 s grace (a tablet dropping never stops the game); desktop window launched as `msedge --app=http://127.0.0.1:<port>/index.html?token=...` via subprocess (no `eel.start`); `SB_HEADLESS=1` still serves without a window.
+        - **Tablet UI**: `@media (max-width: 1100px), (pointer: coarse)` block (44 px targets, touch-action, no tap highlight, HUD labels hidden, `:active` twins, 16 px inputs), rail defaults collapsed, CSS-only portrait rotate overlay, PWA manifest + 192/512 icons, Pointer Events window drag/resize with `setPointerCapture`.
+        - **TDD Verification**: Added `tests/test_net_server.py` (protocol/lock/ping-idle/pairing/shutdown/static), `tests/test_net_ops_parity.py` (every `@eel.expose` in `OPS`), `tests/test_net_launch.py` (loopback default, LAN opt-in, window URL, no `eel.start`) and `tests/test_tablet_css.py` (media block, manifest/icons, overlay, pointer wiring). Full suite green (673 passed / 6 skipped at run time; mission-skip count varies with random generation).

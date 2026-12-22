@@ -85,7 +85,9 @@ class GameEngine:
 
         self._running = False
         self._thread: threading.Thread | None = None
-        self._lock = threading.Lock()
+        # Reentrant: WebSocket op handlers run under this lock and some ops call
+        # engine helpers (new_game, set_speed, event handlers) that take it again.
+        self._lock = threading.RLock()
 
         # Wire up world sim events
         self.events.connect("hijack_success", self._on_hijack_success)

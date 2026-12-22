@@ -46,3 +46,6 @@ entities.json
 
 # UI probe screenshots (tools/probe_ui.py)
 probe-output/
+
+# LAN pairing code (see docs/PLAN_client_server_tablet.md)
+pairing_code.txt
