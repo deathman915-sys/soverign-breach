@@ -25,6 +25,9 @@ log = logging.getLogger(__name__)
 # Initialize the backend engine ONCE
 engine = GameEngine()
 
+# Active LocalServer once start_game() runs (None in unit tests / legacy Eel mode).
+net_server = None
+
 # =========================================================================
 # Internal Helpers
 # =========================================================================
@@ -616,12 +619,61 @@ def delete_transaction_log(tx_hash: str):
     return {"success": False, "error": "Transaction logs cannot be deleted"}
 
 # =========================================================================
+# Op registry & dispatcher (JSON WebSocket transport, see net/server.py)
+# =========================================================================
+
+# Every @eel.expose function, keyed by its exposed name. Built from the module
+# namespace so the 78 signatures stay the source of truth.
+OPS = {
+    name: fn
+    for name, fn in list(globals().items())
+    if callable(fn) and getattr(eel, "_exposed_functions", {}).get(name) is fn
+}
+
+# load_player_profile stops/restarts the tick thread; holding engine.lock
+# across that join would stall the tick thread, so it manages its own timing.
+UNLOCKED_OPS = frozenset({"load_player_profile"})
+
+
+def _make_handler(name, fn, lock=None):
+    """Wrap an exposed function as ``handler(session, *args)``.
+
+    The Session is passed in for the multiplayer phase; phase 1 ignores it.
+    Every other op runs with engine.lock held (the tick thread takes the same
+    lock), using the reentrant lock so ops that call engine helpers (new_game,
+    set_speed, event handlers) do not self-deadlock.
+    """
+    guard = engine.lock if lock is None else lock
+
+    def handler(session, *args):
+        if name in UNLOCKED_OPS:
+            return fn(*args)
+        with guard:
+            return fn(*args)
+
+    handler.__name__ = f"op_{name}"
+    return handler
+
+
+HANDLERS = {name: _make_handler(name, fn) for name, fn in OPS.items()}
+
+
+def dispatch(session, name, args):
+    """Run one op for a session (used by net.server.LocalServer)."""
+    return HANDLERS[name](session, *args)
+
+
+def _push(event, data):
+    """Broadcast a server->client event over the WebSocket transport."""
+    srv = net_server
+    if srv is not None:
+        srv.broadcast(event, data)
+
+# =========================================================================
 # Event Callbacks
 # =========================================================================
 
 def on_tick(tick_count):
-    if not hasattr(eel, "update_hud"):
-        return
     state = engine.state
 
     # High-Fidelity Sync: Push HUD every tick for smooth clock and trace progress
@@ -650,7 +702,9 @@ def on_tick(tick_count):
             },
             "_hot_ratio": state._hot_ratio # Sync global suspect funds
         }
-        eel.update_hud(data)()
+        _push("hud", data)
+        if hasattr(eel, "update_hud"):
+            eel.update_hud(data)()
     except Exception:
         pass
 
@@ -658,17 +712,14 @@ engine.events.connect("tick_completed", on_tick)
 
 def on_game_over(reason):
     """Handle game over events and push to frontend."""
-    if not hasattr(eel, "update_hud"):
-        return
+    # reason can be a string or a dict with type/reason fields
+    evt = reason if isinstance(reason, dict) else {"type": "game_over", "msg": str(reason)}
+    _push("game_event", evt)
     try:
-        if not hasattr(eel, "trigger_event"):
-            log.warning("Eel trigger_event not exposed, skipping game_over event")
-            return
-        # reason can be a string or a dict with type/reason fields
-        if isinstance(reason, dict):
-            eel.trigger_event(reason)()
+        if hasattr(eel, "trigger_event"):
+            eel.trigger_event(evt)()
         else:
-            eel.trigger_event({"type": "game_over", "msg": str(reason)})()
+            log.debug("Eel trigger_event not exposed, skipping legacy push")
     except Exception as e:
         log.error(f"on_game_over failed: {e}", exc_info=True)
 
@@ -688,10 +739,10 @@ def on_world_event(evt):
     """Forward shell-relevant world events to trigger_event() in the browser."""
     if not isinstance(evt, dict) or evt.get("type") not in FORWARDED_WORLD_EVENTS:
         return
-    if not hasattr(eel, "trigger_event"):
-        return
+    _push("game_event", evt)
     try:
-        eel.trigger_event(evt)()
+        if hasattr(eel, "trigger_event"):
+            eel.trigger_event(evt)()
     except Exception as e:
         log.error(f"on_world_event failed: {e}", exc_info=True)
 
@@ -699,6 +750,7 @@ engine.events.connect("world_event", on_world_event)
 
 def on_tasks_changed(data):
     """Pushes task progress/completion updates to the UI."""
+    _push("tasks", data)
     if hasattr(eel, "update_tasks"):
         try:
             eel.update_tasks(data)()
